@@ -39,7 +39,7 @@ Un nouvel import ajoute les références et relations manquantes. Les modificati
 
 - **Articles** affiche les articles, prépublications et communications, sans les dossiers. Les anciennes fiches sans type Zotero restent visibles. Réimporter la bibliothèque pour préciser leur type.
 - **Dossiers** affiche la hiérarchie des collections.
-- **Tout** réunit le graphe complet et les autres documents.
+- **Projet** réunit le graphe complet et les autres documents.
 - **Choisir les dossiers** permet une sélection multiple. Les documents communs à plusieurs dossiers apparaissent une fois. Décocher « Inclure les sous-dossiers » pour limiter la sélection aux dossiers cochés. « Tout inclure » inclut aussi les documents non classés.
 - **↺** rétablit la vue complète. Le menu permet de réinitialiser le projet local après confirmation et propose une sauvegarde JSON.
 
@@ -68,3 +68,10 @@ Par défaut, le bouton transmet les DOI des publications à Crossref, un à un, 
 Le calcul conserve les liens manuels et Zotero et ajoute les citations directes identifiables. Pour limiter la densité, chaque article propose ses cinq meilleurs rapprochements supplémentaires, puis les propositions sont réunies et dédoublonnées. Les liens indirects utilisent les bibliographies communes, les co-citations locales et les métadonnées. Les termes ou tags très fréquents sont écartés pour la recherche de candidats. Une absence de lien peut résulter de données manquantes.
 
 Le bouton Bilan détaille la dernière analyse. La lecture peut être arrêtée pour afficher une carte partielle, puis relancée. Le cache IndexedDB conserve localement les résultats Crossref des vérifications groupées, réutilisés pendant 30 jours pour les bibliographies avec DOI et un jour pour les résultats vides. Les requêtes échouées sont réessayées au prochain lancement. Réinitialiser le projet efface aussi ce cache. Le JSON exporté contient les liens générés mais pas le cache séparé.
+
+
+## Vue Globale
+
+Cette vue rassemble tous les articles déjà importés dans Cognexus, y compris ceux sans dossier. Un même élément Zotero classé dans plusieurs collections apparaît une seule fois. Les dossiers, concepts et autres types de nœuds restent hors de cette carte. La recherche met les correspondances en évidence sans retirer les autres articles.
+
+La vue Globale se lance après un import d’articles ou une analyse de la bibliothèque. Son ouverture ne déclenche aucune requête réseau. Les vues Articles et Dossiers retrouvent la sélection de dossiers de la session. Projet permet également de retrouver les autres types de nœuds. Le bouton Relier toute la bibliothèque reste disponible pour enrichir les relations.
