@@ -1,4 +1,4 @@
-const CACHE = "cognexus-v5";
+const CACHE = "cognexus-v6";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",
@@ -41,5 +41,6 @@ self.addEventListener("fetch", event => {
 self.addEventListener('message', event=>{
   if(event.data==='zotero-cache-policy')event.ports[0]?.postMessage('bypass');
 });
+
 
 
