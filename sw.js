@@ -1,4 +1,4 @@
-const CACHE = "cognexus-v3";
+const CACHE = "cognexus-v4";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",
