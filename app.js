@@ -352,10 +352,9 @@
         if(next.edges.some(e=>e.source===node.id&&e.target===n.id&&e.relation==='crossref'))continue;
         next.edges.push({id:uid('cite'),source:node.id,target:n.id,relation:'crossref',label:'Cite · Crossref',why:doi+' → '+doiOf(n)});
       }
-      if(matches.length){
-        connectPapers(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));state=next;
-        refreshAll(true);if(selectedNodeId)renderConnections(selectedNodeId);
-      }
+      next.nodes.find(n=>n.id===node.id).bibliography={doi,refs:[...cited]};
+      connectPapers(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));state=next;
+      refreshAll(true);if(selectedNodeId)renderConnections(selectedNodeId);
       toast(matches.length+' référence(s) dans le projet sur '+cited.size+' DOI cités');
     }catch{toast('Vérification indisponible. Réessayez plus tard.')}
     finally{button.disabled=false}
@@ -390,6 +389,7 @@
       add(item(r.key),'article',r.title||r.shortTitle||r.key,{tags,reference:ref,url:'https://www.zotero.org/users/'+user+'/items/'+r.key,summary:(r.abstractNote||'').slice(0,480)});
       const paper=nodes.get(item(r.key));
       paper.zAuthors=(r.creators||[]).filter(a=>a.creatorType==='author'&&a.lastName&&a.firstName).map(a=>a.lastName+', '+a.firstName);
+      paper.zYear=String(r.date||'').match(/\b(?:18|19|20)\d\d\b/)?.[0]||'';
       paper.doi=r.DOI||'';paper.zType=r.itemType;
       const groups=(r.collections||[]).map(folder).filter(id=>nodes.has(id));
       for(const id of groups.length?groups:[root])link(item(r.key),id,'zmember','appartient à');
@@ -492,6 +492,219 @@
     };
   }
 
+  // An article's bibliography may contain DOIs outside the current project.
+  function literatureIndex(){
+    const allowed=scope();
+    const nodes=new Map();
+    const stop=new Set('with from that into this study effects effect using between during human humans evidence role analysis review dans pour avec chez entre effets effet etude humaine humain'.split(' '));
+    for(const n of state.nodes){
+      if(!isArticle(n)||(allowed&&!allowed.has(n.id)))continue;
+      const doi=doiOf(n);
+      const year=Number(n.zYear||n.reference?.replace(/10\.\d{4,9}\/\S+/g,'').match(/\b(?:18|19|20)\d\d\b/)?.[0])||0;
+      const words=new Set((normalize(n.title).match(/[\p{L}]{4,}/gu)||[]).filter(w=>!stop.has(w)));
+      nodes.set(n.id,{n,year,doi,words,tags:new Set((n.tags||[]).map(normalize).filter(Boolean)),
+        authors:new Set((n.zAuthors||[]).map(normalize).filter(Boolean)),related:new Map(),
+        refs:new Set(doi&&n.bibliography?.doi===doi?n.bibliography.refs:[]),incoming:new Set()});
+    }
+    const byDOI=new Map([...nodes.values()].filter(p=>p.doi).map(p=>[p.doi,p]));
+    for(const p of nodes.values())for(const doi of p.refs){
+      const target=byDOI.get(doi);
+      if(target&&target!==p)target.incoming.add(p.n.id);
+    }
+    for(const e of state.edges){
+      const a=nodes.get(e.source),b=nodes.get(e.target);
+      if(!a||!b||a===b||e.relation==='similar')continue;
+      if(['cites','crossref'].includes(e.relation)){
+        a.refs.add(b.doi||'local:'+b.n.id);b.incoming.add(a.n.id);
+      }else{
+        const label=e.relation==='zrelated'?'Relation Zotero':'Lien du projet · '+(e.label||e.relation);
+        a.related.set(b.n.id,label);b.related.set(a.n.id,label);
+      }
+    }
+    return nodes;
+  }
+
+  function comparePapers(a,b){
+    const shared=(x,y)=>[...x].filter(k=>y.has(k));
+    const refs=shared(a.refs,b.refs),co=shared(a.incoming,b.incoming);
+    const why=[];
+    let score=0;
+    for(const [items,x,y,label] of [[refs,a.refs,b.refs,'Références communes'],[co,a.incoming,b.incoming,'Articles citant les deux']]){
+      if(!items.length)continue;
+      score+=3+5*items.length/Math.sqrt(x.size*y.size);
+      why.push(label+' · '+items.length);
+    }
+    if(a.incoming.has(b.n.id)){why.push('Cite l’article central');score+=4}
+    if(b.incoming.has(a.n.id)){why.push('Cité par l’article central');score+=4}
+    const evidence=score>0;
+    if(a.related.has(b.n.id)){why.push(a.related.get(b.n.id));score+=3}
+    const explicit=score>0;
+    for(const [key,label,weight] of [['authors','Auteurs',2],['tags','Tags',1.5],['words','Titre',1]]){
+      const same=shared(a[key],b[key]);
+      if(!same.length||(key==='words'&&same.length<2))continue;
+      score+=weight*same.length/Math.sqrt(a[key].size*b[key].size);
+      why.push(label+' · '+same.slice(0,4).join(', '));
+    }
+    return {score,why,refs,co,kind:evidence?'bib':explicit?'explicit':'metadata'};
+  }
+
+  function setupMap(){
+    const dialog=document.createElement('dialog');
+    dialog.id='paperMap';dialog.setAttribute('aria-label','Carte des articles');
+    dialog.innerHTML=`
+      <header><button class="icon-button" id="mapBack" aria-label="Centre précédent">←</button>
+        <strong>Carte des articles</strong><button class="icon-button" id="mapExit" aria-label="Fermer la carte">×</button></header>
+      <div class="mapControls"><input id="mapQuery" type="search" autocomplete="off" placeholder="Titre, auteur, DOI…" aria-label="Rechercher un article">
+        <select id="mapSource" aria-label="Article central"></select>
+        <select id="mapKind" aria-label="Types de liens"><option value="all">Tous les liens</option><option value="bib">Citations et bibliographies</option><option value="known">Sans proximités calculées sur les métadonnées</option></select>
+      </div>
+      <div class="mapBody">
+        <section class="mapArea">
+          <div id="mapCanvas" aria-label="Réseau des articles proches"></div>
+          <div class="mapTools"><button aria-label="Zoom avant">+</button><button aria-label="Zoom arrière">−</button><button aria-label="Ajuster la carte">⊙</button></div>
+          <div id="mapHint"></div>
+          <div class="mapLegend"><span id="mapYears"></span><span> Taille · citations locales</span><span>━ Bibliographie　┄ Métadonnées　··· Relation enregistrée</span></div>
+        </section>
+        <section class="mapInfo">
+          <div id="mapDetails"></div>
+          <div class="mapActions"><button class="button primary" id="mapMove">Recentrer ici</button><button class="button" id="mapOpen">Ouvrir la fiche</button></div>
+          <details><summary>Comment lire la carte ?</summary>Le double cercle marque le centre. La couleur indique l’année, le gris une année inconnue. La taille dépend du nombre d’articles de la sélection qui citent ce travail. Chaque trait représente un rapprochement sans indiquer le sens de citation. Les détails précisent ce sens. Le classement privilégie citations, références partagées et co-citations, puis relations enregistrées et similitudes de métadonnées. Le placement est indicatif. Utilisez la vérification Crossref dans les fiches pour compléter les bibliographies.</details>
+          <h3 id="mapCount"></h3><div id="mapList"></div>
+        </section>
+      </div>`;
+    document.body.append(dialog);
+    const launch=document.createElement('button');launch.className='button primary';launch.textContent='Carte des articles';launch.id='mapLaunch';
+    document.querySelector('.graph-toolbar').append(launch);
+    const inspect=document.createElement('button');inspect.className='button primary';inspect.id='mapInspect';inspect.textContent='Carte autour de cet article';
+    $('focusPaper').before(inspect);
+    let graph,index,center,selected,history=[],ranked=[],points=[];
+    const title=p=>p.n.title||'Sans titre';
+    const short=p=>(p.n.zAuthors?.[0]?.split(',')[0]||title(p).slice(0,18))+(p.year?' · '+p.year:'');
+    function fits(match){return match.score>0&&($('mapKind').value==='all'||match.kind==='bib'||($('mapKind').value==='known'&&match.kind==='explicit'))}
+    function choices(){
+      const q=normalize($('mapQuery').value.trim());
+      const matches=[...index.values()].filter(p=>normalize([title(p),p.n.reference,p.doi,...p.authors].join(' ')).includes(q));
+      const select=$('mapSource');
+      select.replaceChildren(new Option(matches.length?'Choisir parmi '+matches.length+' articles':'Aucun article trouvé',''));
+      for(const p of matches)select.add(new Option(title(p)+(p.year?' ('+p.year+')':''),p.n.id));
+      if(!q&&center)select.value=center.n.id;
+    }
+    function choose(p,remember=true){
+      if(!p)return;
+      if(remember&&center&&p!==center)history.push(center);
+      center=p;$('mapBack').disabled=!history.length;$('mapQuery').value='';choices();draw();
+    }
+    function start(id){
+      index=literatureIndex();history=[];center=null;
+      if(!index.size)return toast('Aucun article dans cette sélection. Vérifiez les dossiers ou importez Zotero.');
+      $('mapKind').value='all';$('mapQuery').value='';
+      dialog.showModal();
+      const seed=index.get(id)||[...index.values()].sort((a,b)=>(b.incoming.size+b.related.size+b.refs.size)-(a.incoming.size+a.related.size+a.refs.size))[0];
+      choose(seed);
+    }
+    function display(p){
+      selected=p;
+      $('mapDetails').parentNode.scrollTop=0;
+      const m=ranked.find(r=>r.p===p)?.m;
+      const info=$('mapDetails');info.replaceChildren();
+      function line(tag,txt){let e=document.createElement(tag);e.textContent=txt;info.append(e)}
+      line('small',p===center?'ARTICLE CENTRAL':'LIEN AVEC '+short(center));
+      line('h2',title(p));
+      line('p',(p.n.reference||p.doi||'Référence à compléter')+' · '+p.incoming.size+' citation(s) locale(s)');
+      if(m){
+        line('p',m.why.join(' • '));
+        if(m.refs.length||m.co.length){
+          const details=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Voir les sources communes';details.append(summary);
+          for(const s of [...m.refs.map(k=>k.startsWith('local:')?title(index.get(k.slice(6))):k),...m.co.map(k=>title(index.get(k)))]){
+            let row=document.createElement('div');row.textContent=s;details.append(row);
+          }
+          info.append(details);
+        }
+      }
+      $('mapMove').disabled=p===center;
+      graph.elements().removeClass('soft active');
+      const el=graph.getElementById(p.n.id);
+      if(p!==center)graph.elements().difference(el.closedNeighborhood()).addClass('soft');
+      el.addClass('active');
+      for(const [i,b] of [...$('mapList').children].entries())b.setAttribute('aria-pressed',String(points[i]===p));
+    }
+    function draw(){
+      if(!center)return;
+      graph?.destroy();
+      ranked=[];
+      for(const p of index.values())if(p!==center){
+        const m=comparePapers(center,p);if(fits(m))ranked.push({p,m});
+      }
+      ranked.sort((a,b)=>b.m.score-a.m.score||b.p.year-a.p.year);
+      points=[center,...ranked.slice(0,20).map(r=>r.p)];
+      $('mapCount').textContent=(points.length-1)+' sur '+ranked.length+' voisins · '+index.size+' articles explorés';
+      $('mapHint').textContent=ranked.length?'':'Aucun lien pour cette sélection. Essayez un autre article ou élargissez les filtres.';
+      const years=points.map(p=>p.year).filter(Boolean),lo=Math.min(...years),hi=Math.max(...years);
+      $('mapYears').textContent=years.length?(lo===hi?String(lo):lo+' → '+hi):'Année inconnue';
+      const links=ranked.slice(0,20).map(({m},i)=>({i:0,j:i+1,m}));
+      const extras=[];
+      for(let i=1;i<points.length;i++)for(let j=i+1;j<points.length;j++){
+        const m=comparePapers(points[i],points[j]);if(fits(m))extras.push({i,j,m});
+      }
+      const degrees=points.map(()=>0);
+      for(const e of extras.sort((a,b)=>b.m.score-a.m.score)){
+        if(degrees[e.i]>=3||degrees[e.j]>=3)continue;
+        links.push(e);degrees[e.i]++;degrees[e.j]++;
+      }
+      const colors=['#4a75d9','#6561db','#8855cc','#b54eac','#cf467a','#dc5742'];
+      const pos=points.map((p,i)=>{
+        if(!i)return {x:0,y:0};
+        const angle=points.length<=7?2*Math.PI*(i-1)/(points.length-1)-Math.PI/2:2.4*i;
+        const radius=points.length<=7?185:110*Math.sqrt(i);
+        return {x:radius*Math.cos(angle),y:radius*Math.sin(angle)};
+      });
+      // Repulsion keeps labels apart. Stronger links have shorter resting lengths.
+      for(let step=0;step<180;step++){
+        const f=points.map(()=>({x:0,y:0}));
+        function force(i,j,attract,score=0){
+          const dx=pos[i].x-pos[j].x,dy=pos[i].y-pos[j].y,d=Math.hypot(dx,dy)||1;
+          const k=(attract?(110+125/(1+score)-d)*.044:Math.max(0,133-d)*.21+15000/(d*d+10))/d;
+          f[i].x+=k*dx;f[i].y+=k*dy;f[j].x-=k*dx;f[j].y-=k*dy;
+        }
+        for(let i=0;i<pos.length;i++)for(let j=i+1;j<pos.length;j++)force(i,j,false);
+        for(const e of links)force(e.i,e.j,true,e.m.score);
+        for(let i=1;i<pos.length;i++){pos[i].x+=f[i].x;pos[i].y+=f[i].y}
+      }
+      const css=getComputedStyle(document.documentElement),ink=css.getPropertyValue('--text').trim(),bg=css.getPropertyValue('--bg').trim();
+      const elements=points.map((p,i)=>({position:pos[i],data:{id:p.n.id,label:short(p),seed:i===0?1:0,
+        size:28+Math.min(40,8*Math.sqrt(p.incoming.size)),color:p.year?colors[Math.round(5*(p.year-lo)/(hi-lo||1))]:'#8893a8'}}));
+      for(const {i,j,m} of links)elements.push({data:{source:points[i].n.id,target:points[j].n.id,weight:1+Math.min(m.score,6)*.6,style:{bib:'solid',explicit:'dotted',metadata:'dashed'}[m.kind]}});
+      graph=cytoscape({container:$('mapCanvas'),elements,layout:{name:'preset',fit:false},minZoom:.06,maxZoom:3,style:[
+        {selector:'node',style:{width:'data(size)',height:'data(size)','background-color':'data(color)',label:'data(label)',color:ink,'text-valign':'bottom','text-margin-y':8,'font-size':12,'font-weight':600,'text-wrap':'wrap','text-max-width':122,'text-background-color':bg,'text-background-opacity':.88,'text-background-padding':2}},
+        {selector:'node[seed=1]',style:{'border-width':6,'border-style':'double','border-color':ink}},
+        {selector:'edge',style:{width:'data(weight)','line-style':'data(style)','line-color':'#928bb9','opacity':.78}},
+        {selector:'.active',style:{'underlay-shape':'ellipse','underlay-color':'#9181fa','underlay-opacity':.24,'underlay-padding':9}},
+        {selector:'.soft',style:{opacity:.18}}
+      ]});
+      graph.on('tap','node',evt=>display(index.get(evt.target.id())));
+      graph.on('tap',evt=>{if(evt.target===graph)display(center)});
+      $('mapList').replaceChildren(...points.map(p=>{
+        const b=document.createElement('button');b.textContent=(p===center?'◎ ':'')+title(p);b.onclick=()=>{display(p);$('mapDetails').parentNode.scrollTop=0};return b;
+      }));
+      display(center);$('mapDetails').parentNode.scrollTop=0;fit();
+    }
+    function fit(){if(graph){graph.resize();graph.fit(graph.elements(),36);if(graph.zoom()>1.55){graph.zoom(1.55);graph.center()}}}
+    launch.onclick=()=>start();inspect.onclick=()=>start(selectedNodeId);
+    $('mapExit').onclick=()=>dialog.close();
+    dialog.onclose=()=>{graph?.destroy();graph=null;index=null;history=[];points=[];ranked=[];selected=center=null};
+    $('mapSource').onchange=e=>choose(index.get(e.target.value));
+    $('mapQuery').oninput=choices;
+    $('mapQuery').onkeydown=e=>{if(e.key==='Enter')choose(index.get($('mapSource').options[1]?.value))};
+    $('mapKind').onchange=draw;
+    $('mapMove').onclick=()=>choose(selected);
+    $('mapBack').onclick=()=>choose(history.pop(),false);
+    $('mapOpen').onclick=()=>{const id=selected.n.id;dialog.close();openNode(id)};
+    const [plus,minus,reset]=dialog.querySelectorAll('.mapTools button');
+    for(const [btn,scale] of [[plus,1.3],[minus,1/1.3]])btn.onclick=()=>graph.zoom({level:graph.zoom()*scale,renderedPosition:{x:graph.width()/2,y:graph.height()/2}});
+    reset.onclick=fit;
+    new ResizeObserver(()=>{if(dialog.open)fit()}).observe($('mapCanvas'));
+  }
+
   function setupNavigation(){
     const drawer=$('drawer'), menu=$('menuBtn'), sidebar=document.querySelector('.sidebar');
     const actions=document.querySelector('.topbar-actions'), header=document.querySelector('.topbar');
@@ -529,7 +742,7 @@
   function bindUI() {
     $('connectionsList').onclick=e=>{const b=e.target.closest('[data-open]');if(b)openNode(b.dataset.open)};
     setupZotero();
-    setupNavigation();initViews();
+    setupNavigation();initViews();setupMap();
     $("newNodeBtn").addEventListener("click", newNode);
     $("emptyAddBtn").addEventListener("click", newNode);
     $("closeInspectorBtn").addEventListener("click", closeInspector);
@@ -591,6 +804,7 @@
 
   function refreshAll(relayout = false) {
     for(const id of folders)if(!state.nodes.some(n=>n.id===id))folders.delete(id);
+    $('mapLaunch').hidden=!state.nodes.some(isArticle);
     $('views').hidden=!state.nodes.length;
     if(!state.nodes.length)mode='all';
     document.querySelector('.workspace').classList.toggle('has-data',!!state.nodes.length);
@@ -744,6 +958,7 @@
   function renderConnections(id) {
     const node=state.nodes.find(n=>n.id===id);
     $('checkRefs').hidden=node?.type!=='article'||!doiOf(node);
+    $('mapInspect').hidden=!node||!isArticle(node);
     $('focusPaper').hidden=node?.type!=='article';
     const related = state.edges.filter(e => e.source === id || e.target === id)
       .sort((a,b)=>Number(b.relation==='crossref')-Number(a.relation==='crossref'));
@@ -931,4 +1146,5 @@
     init();
   }
 })();
+
 
