@@ -366,3 +366,24 @@ button,.button{touch-action:manipulation}
  .graph-toolbar{gap:4px}.graph-status{font-size:10px}
 }
 @media(max-height:520px){.mapBody{grid-template-columns:56% 44%;grid-template-rows:100%}.mapControls{display:flex}.mapLegend{display:none}.mapTools button{height:34px}}
+
+#bulkBar{position:absolute;bottom:55px;left:8px;right:8px;display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;background:var(--bg);z-index:5}
+#bulkBar label{font-size:13px;display:flex;gap:6px;align-items:center;cursor:pointer;color:var(--muted)}
+#bulkBar input{width:18px;height:18px;accent-color:var(--accent)}
+#bulkBar .text-button{font-size:14px}
+#bulkDialog progress{width:100%;height:13px;accent-color:var(--accent)}
+#bulkStats{white-space:pre-line;background:var(--panel-2);padding:12px;border-radius:12px;font-size:13px;line-height:1.75}
+#bulkResult{line-height:1.55}
+.has-data:has(#bulkBar:not([hidden])) .graph{height:calc(100% - 167px)}
+@media(max-width:700px){
+ #bulkBar{bottom:51px;gap:2px 12px}
+ #bulkBar label{order:3;flex:0 0 100%;justify-content:center;min-height:32px}
+ #bulkBar button{min-height:38px}
+ .has-data:has(#bulkBar:not([hidden])) .graph{height:calc(100% - 191px)}
+}
+@media(max-height:500px){
+ .has-data:has(#bulkBar:not([hidden])) .graph{height:calc(100% - 114px)}
+ .has-data:has(#bulkBar:not([hidden])) .graph-toolbar{display:none}
+ #bulkBar{bottom:2px;gap:6px}
+ #bulkBar label{flex:auto;min-height:24px}
+}
