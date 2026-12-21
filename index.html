@@ -47,7 +47,7 @@
       <section>
         <p class="eyebrow">Projet</p>
         <input id="projectName" class="project-name" type="text" value="Mon projet de recherche" aria-label="Nom du projet">
-        <p id="saveState" class="save-state">Sauvegardé localement</p>
+        <button id="sidebarFolders" class="sidebar-button"><span>▤</span>Dossiers Zotero</button><p id="saveState" class="save-state">Sauvegardé localement</p>
       </section>
 
       <section>
@@ -77,14 +77,19 @@
 
       <section class="sidebar-footer">
         <button id="demoBtn" class="text-button" type="button">Charger un exemple</button>
-        <button id="clearBtn" class="text-button danger-text" type="button">Vider le projet</button>
+        <button id="clearBtn" class="text-button danger-text" type="button">Réinitialiser le projet</button>
       </section>
     </aside>
 
-    <dialog id="drawer" aria-label="Menu du projet"><div class="drawer-head"><strong>Mon espace</strong><button class="icon-button" id="hideMenu" aria-label="Fermer le menu">×</button></div><div id="fileTools"></div></dialog>
+    <dialog id="drawer" aria-label="Menu du projet"><div class="drawer-head"><strong>Mon espace</strong><button class="icon-button" id="hideMenu" aria-label="Fermer le menu">×</button></div><div id="fileTools"></div><button id="resetMenu" class="text-button danger-text">Réinitialiser le projet</button></dialog>
     <nav id="dock" class="mobile" aria-label="Actions du graphe"><button id="centerGraph"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span>Centrer</span></button></nav>
     <main class="workspace">
-      <div class="graph-toolbar" aria-label="Outils du graphe">
+            <div id="views" hidden>
+        <div class="switcher"><button data-view="all">Tout</button><button data-view="article">Articles</button><button data-view="collection">Dossiers</button></div>
+        <button id="folders">Sélectionner les dossiers</button>
+        <button id="restore" title="Réinitialiser la vue" aria-label="Réinitialiser la vue">↺</button>
+      </div>
+<div class="graph-toolbar" aria-label="Outils du graphe">
         <span id="visibleCount" class="graph-status">0 nœud visible</span>
         <span class="graph-hint">Molette : zoom · Glisser : déplacer · Clic : ouvrir</span>
       </div>
@@ -165,12 +170,28 @@
           <span>Connexions</span>
           <button id="connectFromNodeBtn" class="text-button" type="button">+ Relation</button>
         </div>
-        <div id="connectionsList" class="connections-list"></div>
+        <button id="focusPaper" class="button">Isoler le voisinage</button><button id="checkRefs" class="button">Vérifier les citations Crossref</button><div id="connectionsList" class="connections-list"></div>
       </section>
     </aside>
   </div>
 
-  <dialog id="edgeDialog" class="dialog">
+    <dialog id="folderPicker" class="dialog">
+    <div class="picker">
+      <div class="dialog-header"><h2>Dossiers Zotero</h2><button class="icon-button" aria-label="Fermer" onclick="this.closest('dialog').close()">×</button></div>
+      <input id="folderSearch" type="search" aria-label="Rechercher un dossier" placeholder="Rechercher un dossier">
+      <div id="folderList"></div>
+      <label><input id="deep" type="checkbox" checked> Inclure les sous-dossiers</label>
+      <div id="folderSummary" aria-live="polite"></div>
+      <div class="dialog-actions"><button class="button" id="noFolders">Tout inclure</button><button id="useFolders" class="button primary">Appliquer</button></div>
+    </div>
+  </dialog>
+  <dialog id="resetDialog" class="dialog">
+    <div class="picker"><h2>Réinitialiser le projet ?</h2>
+    <div>Les nœuds, relations et notes du projet seront effacés de ce navigateur. Votre bibliothèque Zotero restera intacte.</div>
+    <button class="button" id="resetBackup">Télécharger une sauvegarde JSON</button>
+    <div class="dialog-actions"><button class="button" onclick="this.closest('dialog').close()">Annuler</button><button class="button danger" id="erase">Effacer le projet</button></div></div>
+  </dialog>
+<dialog id="edgeDialog" class="dialog">
     <form id="edgeForm" method="dialog">
       <div class="dialog-header">
         <div>
