@@ -1,9 +1,10 @@
-const CACHE = "cognexus-v7";
+const CACHE = "cognexus-v31a";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./studio.js","./studio.css","./sample.js","./analysis.js","./scene.js","./sources.js",
   "./manifest.webmanifest",
   "./icon.svg"
 ];
@@ -22,6 +23,7 @@ self.addEventListener("activate", event => {
 });
 
 self.addEventListener("fetch", event => {
+  const url = new URL(event.request.url); if(url.origin !== self.location.origin && url.hostname !== "cdn.jsdelivr.net")return;
   if (event.request.method !== "GET" || event.request.headers.has("Zotero-API-Key") || new URL(event.request.url).hostname === "api.zotero.org" || event.request.cache === "no-store") return;
   event.respondWith(
     caches.match(event.request).then(cached => {
@@ -41,6 +43,7 @@ self.addEventListener("fetch", event => {
 self.addEventListener('message', event=>{
   if(event.data==='zotero-cache-policy')event.ports[0]?.postMessage('bypass');
 });
+
 
 
 
