@@ -387,3 +387,18 @@ button,.button{touch-action:manipulation}
  #bulkBar{bottom:2px;gap:6px}
  #bulkBar label{flex:auto;min-height:24px}
 }
+
+#views #folders{gap:7px}
+#views #folders.scoped{color:var(--accent);border-color:var(--accent)}
+@media(max-width:780px){
+ #folderLabel{display:none}
+ #views #folders,#views #restore{min-width:36px;padding:0 6px}
+ #views{gap:5px}
+ #views .switcher{flex:1;max-width:345px;min-width:0}
+ #views .switcher button{padding:0 3px;flex:auto;font-size:clamp(11px,3vw,13px)}
+}
+@media(max-width:360px){
+ #views{gap:2px;left:2px;right:2px}
+ #views #folders,#views #restore{min-width:31px;padding:0 3px}
+ #views .switcher button{letter-spacing:-.3px;padding:0 2px}
+}
