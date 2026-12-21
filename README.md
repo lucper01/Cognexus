@@ -33,3 +33,16 @@ Ouvrir Cognexus, choisir **Zotero**, coller une [clé personnelle de lecture](ht
 Cognexus demande à Zotero l’identifiant du compte, puis lit les collections et références par pages de 100. Les relations représentent le classement et les liens « Connexe » saisis dans Zotero. Les collections de groupe, notes, PDF et citations extraites des textes sont exclus. Les résumés sont limités à 480 caractères.
 
 Un nouvel import ajoute les références et relations manquantes. Les modifications locales sont conservées. Les suppressions et corrections effectuées dans Zotero ne sont pas répercutées automatiquement. Les métadonnées sont sauvegardées dans le navigateur et incluses dans les exports JSON. La clé reste en mémoire pendant la requête et est exclue du cache et des exports.
+
+
+## Explorer le graphe
+
+- **Articles** affiche les articles, prépublications et communications, sans les dossiers. Les anciennes fiches sans type Zotero restent visibles. Réimporter la bibliothèque pour préciser leur type.
+- **Dossiers** affiche la hiérarchie des collections.
+- **Tout** réunit le graphe complet et les autres documents.
+- **Choisir les dossiers** permet une sélection multiple. Les documents communs à plusieurs dossiers apparaissent une fois. Décocher « Inclure les sous-dossiers » pour limiter la sélection aux dossiers cochés. « Tout inclure » inclut aussi les documents non classés.
+- **↺** rétablit la vue complète. Le menu permet de réinitialiser le projet local après confirmation et propose une sauvegarde JSON.
+
+Les liens « Connexe » de Zotero sont affichés en vert. Les pointillés indiquent des proximités calculées parmi les articles importés à partir des noms et prénoms d’auteurs identiques, des tags ou d’au moins deux mots de titre communs. Les termes partagés par plus de 45 notices sont ignorés et chaque article reçoit au plus trois liens calculés. Ces rapprochements peuvent être ambigus.
+
+Depuis une fiche avec DOI, **Vérifier les citations Crossref** recherche, après confirmation, les DOI des références déclarées pour cet article et les rapproche des notices du projet. Les flèches orange vont de la publication citante vers la publication citée. Une bibliographie incomplète ou sans DOI peut laisser des citations absentes du graphe. La clé Zotero ne quitte jamais les requêtes vers Zotero.
