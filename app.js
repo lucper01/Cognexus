@@ -205,6 +205,8 @@
       {selector:'edge[kind = "similar"]',style:{'line-style':'dashed','line-color':'#9287c8','target-arrow-shape':'none'}},
       {selector:'edge[kind = "zrelated"]',style:{'target-arrow-shape':'none','line-color':'#0da999'}},
       {selector:'edge[kind = "crossref"]',style:{'line-color':'#eb705c','target-arrow-color':'#eb705c','width':3}},
+      {selector:'node.mapMatch',style:{'border-width':6,'border-color':'#ee922e','underlay-color':'#ffb045','underlay-opacity':.3,'underlay-padding':8,'underlay-shape':'ellipse'}},
+      {selector:'node.mapDim',style:{opacity:.35}},
       { selector: ".filtered" , style: { "display": "none" } }
     ];
   }
@@ -269,8 +271,9 @@
     }
   }
 
-  let mode=state.nodes.some(n=>String(n.id).startsWith('zt_')&&n.type==='article')?'article':'all',folders=new Set(),recursive=true;
+  
   const isArticle=n=>n.type==='article'&&(!n.zType||['journalArticle','magazineArticle','newspaperArticle','preprint','conferencePaper'].includes(n.zType));
+  let mode=state.nodes.some(isArticle)?'global':'all',folders=new Set(),recursive=true;
   const folderNodes=()=>state.nodes.filter(n=>n.type==='collection');
   function scope(chosen=folders,deep=recursive){
     if(!chosen.size)return null;
@@ -322,14 +325,14 @@
     }
     $('folderSearch').oninput=render;$('deep').onchange=count;
     $('noFolders').onclick=()=>{pending.clear();$('folderSearch').value='';render()};
-    $('useFolders').onclick=()=>{folders=pending;recursive=$('deep').checked;d.close();setView(mode==='all'?'article':mode)};
+    $('useFolders').onclick=()=>{folders=pending;recursive=$('deep').checked;d.close();setView(mode==='collection'?'collection':'article')};
     render();d.showModal();
   }
   function initViews(){
     document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
     $('folders').onclick=chooseFolders;
     $('sidebarFolders').onclick=()=>{$('drawer').close();chooseFolders()};
-    $('restore').onclick=()=>{resetView();refreshAll(true)};
+    $('restore').onclick=()=>{if(mode==='global')setView('global');else{resetView();refreshAll(true)}};
     $('checkRefs').onclick=lookupReferences;
     $('resetBackup').onclick=exportProject;
     $('erase').onclick=()=>{
@@ -501,7 +504,7 @@
         next.project.updatedAt=new Date().toISOString();
         localStorage.setItem(STORAGE_KEY,JSON.stringify(next));
         state=next;
-        resetView('article');
+        mode='global';activeTypes=new Set(Object.keys(TYPES));$('searchInput').value='';closeInspector();
         closeInspector();refreshAll(true);dialog.close();toast(count+' nouveaux nœuds · Zotero');
       }catch(err){
         if(!signal.aborted)say(err.name==='QuotaExceededError'?'Stockage local insuffisant. Exportez votre projet avant de libérer de l’espace.':err.message==='access'?'Clé refusée ou lecture de la bibliothèque personnelle non autorisée.':'Import interrompu. Vérifiez la connexion à Zotero puis réessayez.');
@@ -707,7 +710,7 @@
         const result=plural(citations,'citation')+' · '+coupling+(coupling===1?' lien bibliographique':' liens bibliographiques')+' · '+plural(similar,'proximité')+' de métadonnées. Les articles isolés restent visibles. Taille des cercles selon les citations locales, couleur du bleu au rouge selon l’année, gris si inconnue. Les flèches orange indiquent les citations Crossref et les traits violets les bibliographies liées.';
         next.project.globalReport={phase,stats:$('bulkStats').textContent,result};
         localStorage.setItem(STORAGE_KEY,JSON.stringify(next));state=next;
-        resetView('article');refreshAll(true);
+        mode='global';activeTypes=new Set(Object.keys(TYPES));$('searchInput').value='';closeInspector();refreshAll(true);
         dialog.close();toast(phase+' · Voir le bilan');
       }catch(err){
         $('bulkPhase').textContent=err.message==='cancel'?'Calcul annulé.':err.name==='QuotaExceededError'?'Stockage local insuffisant. Le projet précédent est conservé.':'Impossible de terminer la carte.';
@@ -719,7 +722,7 @@
   }
 
   function literatureIndex(entire=false){
-    const allowed=entire?null:scope();
+    const allowed=(entire||mode==='global')?null:scope();
     const nodes=new Map();
     const stop=new Set('with from that into this study effects effect using between during human humans evidence role analysis review dans pour avec chez entre effets effet etude humaine humain'.split(' '));
     for(const n of state.nodes){
@@ -1030,6 +1033,9 @@
   function refreshAll(relayout = false) {
     for(const id of folders)if(!state.nodes.some(n=>n.id===id))folders.delete(id);
     $('mapLaunch').hidden=!state.nodes.some(isArticle);
+    const globalTab=document.querySelector('[data-view=global]');
+    if(globalTab)globalTab.hidden=$('mapLaunch').hidden;
+    if(mode==='global'&&$('mapLaunch').hidden)mode='all';
     $('bulkBar').hidden=$('mapLaunch').hidden;
     $('bulkBar').querySelector('.text-button').hidden=!state.project.globalReport;
     if(state.project.globalReport){
@@ -1065,8 +1071,15 @@
   function applyFilters() {
     if (!cy) return;
     const q = normalize($("searchInput").value.trim());
-    const allowed=scope();
-    $('folders').textContent=folders.size?folders.size+' dossier(s)':'Choisir les dossiers';
+    const globalView=mode==='global';
+    const allowed=globalView?null:scope();
+    const label=globalView?'Filtrer par dossier':folders.size?folders.size+' dossier(s)':'Choisir les dossiers';
+    const folderLabel=$('folderLabel')||$('folders');
+    folderLabel.textContent=label;
+    $('folders').title=label;
+    $('folders').classList.toggle('scoped',!globalView&&folders.size>0);
+    $('typeFilters').parentElement.hidden=globalView;
+    $('searchInput').placeholder=globalView?'Repérer un article sur la carte…':'Rechercher un nœud, un tag, une note…';
     document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===mode)));
     const byId=new Map(state.nodes.map(n=>[n.id,n]));
     cy.batch(() => {
@@ -1075,8 +1088,10 @@
         const haystack = normalize([
           n?.title, n?.summary, n?.reference, n?.notes, ...(n?.tags || [])
         ].filter(Boolean).join(" "));
-        const hidden = !n || (mode==="article"&&!isArticle(n)) || (mode!=="all"&&n.type!==mode) || (allowed&&!allowed.has(n.id)) || !activeTypes.has(n.type) || (q && !haystack.includes(q));
-        el.toggleClass("globalPaper",Boolean(mode==='article'&&state.project.globalMap&&n&&isArticle(n)));
+        const hidden = globalView ? !n||!isArticle(n) : !n || (mode==="article"&&!isArticle(n)) || (mode!=="all"&&n.type!==mode) || (allowed&&!allowed.has(n.id)) || !activeTypes.has(n.type) || (q && !haystack.includes(q));
+        el.toggleClass("globalPaper",Boolean((globalView||(mode==='article'&&state.project.globalMap))&&n&&isArticle(n)));
+        el.toggleClass("mapMatch",Boolean(globalView&&!hidden&&q&&haystack.includes(q)));
+        el.toggleClass("mapDim",Boolean(globalView&&!hidden&&q&&!haystack.includes(q)));
         el.toggleClass("filtered", Boolean(hidden));
       });
       cy.edges().forEach(edge => {
@@ -1093,6 +1108,11 @@
       return;
     }
     const count = cy.nodes().filter(n => !n.hasClass("filtered")).length;
+    if(mode==='global'){
+      const matches=$('searchInput').value.trim()?cy.nodes('.mapMatch').length+' / ':'';
+      $('visibleCount').textContent=matches+count+' article'+(count===1?'':'s')+' · '+cy.edges().not('.filtered').length+' liens';
+      return;
+    }
     $("visibleCount").textContent=count?count+" nœud(s) · "+cy.edges().not('.filtered').length+" lien(s)":"Aucun résultat · ↺ réinitialise la vue";
   }
 
@@ -1102,7 +1122,7 @@
     $("inspectorMode").textContent = "Nouveau nœud";
     $("inspectorTitle").textContent = "Créer";
     $("nodeForm").reset();
-    $("nodeType").value = mode==="all"?"concept":mode;
+    $("nodeType").value = mode==="all"?"concept":mode==="global"?"article":mode;
     $("nodeStatus").value = "established";
     $("deleteNodeBtn").classList.add("hidden");
     $("connectionsPanel").classList.add("hidden");
@@ -1156,7 +1176,7 @@
     if (editingNewNode) {
       const id = uid("node");
       state.nodes.push({ id, ...data });
-      if(folders.size||!activeTypes.has(data.type)||(mode!=='all'&&mode!==data.type))resetView();
+      if(mode==='global' ? data.type!=='article' : folders.size||!activeTypes.has(data.type)||(mode!=='all'&&mode!==data.type))resetView();
       $('searchInput').value='';
       selectedNodeId = id;
       editingNewNode = false;
@@ -1251,7 +1271,7 @@
     }
     if(visible.nodes().length>120){
       // For large networks, group by weighted neighbourhood, independent of folders.
-      if(mode==='article'){
+      if(mode==='article'||mode==='global'){
         const adj=new Map(visible.nodes().map(n=>[n.id(),[]]));
         visible.edges().forEach(e=>{
           const a=e.source().id(),b=e.target().id(),w=({crossref:6,cites:6,coupling:4,similar:1})[e.data('kind')]||2;
@@ -1347,7 +1367,7 @@
         nodes: parsed.nodes,
         edges: parsed.edges
       };
-      resetView();
+      resetView(state.nodes.some(isArticle)?'global':'all');
       $("projectName").value = state.project.name || "Projet importé";
       saveState("Projet importé");
       closeInspector();
@@ -1417,5 +1437,6 @@
     init();
   }
 })();
+
 
 
