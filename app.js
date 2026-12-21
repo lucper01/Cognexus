@@ -123,11 +123,23 @@
 
   function graphElements() {
     const valid = new Set(state.nodes.map(n=>n.id));
+    const yearOf=n=>Number(n.zYear||n.reference?.replace(/10\.\d{4,9}\/\S+/g,'').match(/\b(?:18|19|20)\d\d\b/)?.[0])||0;
+    const years=state.nodes.filter(isArticle).map(yearOf).filter(Boolean);
+    const low=Math.min(...years),high=Math.max(...years);
+    const citations=new Map();
+    for(const e of state.edges)if(['crossref','cites'].includes(e.relation)){
+      if(!citations.has(e.target))citations.set(e.target,new Set());
+      citations.get(e.target).add(e.source);
+    }
+    const palette=['#4a75d9','#6561db','#8855cc','#b54eac','#cf467a','#dc5742'];
     const nodes = state.nodes.map(n => ({
       data: {
         id: n.id,
         label: n.title?.length>80?n.title.slice(0,77)+"…":n.title || "Sans titre",
         type: n.type,
+        paper:isArticle(n)?1:0,
+        yearColor:yearOf(n)?palette[Math.round((yearOf(n)-low)*5/(high-low||1))]:'#8893a8',
+        diameter:32+Math.min(50,9*Math.sqrt(citations.get(n.id)?.size||0)),
         status: n.status,
         color: TYPES[n.type]?.color || "#6a756f",
         shape: TYPES[n.type]?.shape || "ellipse"
@@ -161,6 +173,7 @@
           "overlay-opacity": 0
         }
       },
+      {selector:'node.globalPaper',style:{shape:'ellipse',width:'data(diameter)',height:'data(diameter)','background-color':'data(yearColor)','border-color':'data(yearColor)'}},
       {
         selector: "node:selected",
         style: {
@@ -188,6 +201,7 @@
           "arrow-scale": .75
         }
       },
+      {selector:'edge[kind = "coupling"]',style:{'line-color':'#7359dd','width':2.5,'target-arrow-shape':'none'}},
       {selector:'edge[kind = "similar"]',style:{'line-style':'dashed','line-color':'#9287c8','target-arrow-shape':'none'}},
       {selector:'edge[kind = "zrelated"]',style:{'target-arrow-shape':'none','line-color':'#0da999'}},
       {selector:'edge[kind = "crossref"]',style:{'line-color':'#eb705c','target-arrow-color':'#eb705c','width':3}},
@@ -319,6 +333,8 @@
     $('checkRefs').onclick=lookupReferences;
     $('resetBackup').onclick=exportProject;
     $('erase').onclick=()=>{
+      refMemory.clear();
+      try{indexedDB.deleteDatabase('cognexus-public-bibliographies')}catch{}
       state=freshState();resetView();$('projectName').value=state.project.name;
       saveState();$('resetDialog').close();refreshAll(false);cy?.reset();toast('Projet réinitialisé');
     };
@@ -362,6 +378,7 @@
 
   function mergeLibrary(base, user, collections, records) {
     const next = structuredClone(base);
+    delete next.project.globalReport;
     const prefix = 'zt_'+user+'_';
     const nodes = new Map(next.nodes.map(n=>[n.id,n]));
     const current=new Set(records.map(r=>prefix+'i_'+r.key));
@@ -493,18 +510,226 @@
   }
 
   // An article's bibliography may contain DOIs outside the current project.
-  function literatureIndex(){
-    const allowed=scope();
+  // Bibliographies are cached independently of the limited localStorage project.
+  const refMemory=new Map();
+  function refDB(){
+    return new Promise(resolve=>{
+      try{
+        const r=indexedDB.open('cognexus-public-bibliographies',1);
+        r.onupgradeneeded=()=>r.result.createObjectStore('refs');
+        r.onerror=r.onblocked=()=>resolve(null);
+        r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();resolve(r.result)};
+      }catch{resolve(null)}
+    });
+  }
+  function cacheOp(db,key,value){
+    return new Promise(resolve=>{
+      if(!db)return resolve();
+      try{
+        const store=db.transaction('refs',value?'readwrite':'readonly').objectStore('refs');
+        const req=value?store.put(value,key):store.get(key);
+        req.onsuccess=()=>resolve(req.result);
+        req.onerror=()=>resolve();
+      }catch{resolve()}
+    });
+  }
+  const cleanDOI=x=>String(x||'').trim().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i,'').toLowerCase();
+  const validDOI=x=>/^10\.\d{4,9}\/\S+$/.test(x);
+  async function fetchBib(doi,signal){
+    const res=await fetch('https://api.crossref.org/works/'+encodeURIComponent(doi),{
+      signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+    if(res.status===429||res.status===503||res.status===403)throw Error('limit');
+    if(res.status===404)return {refs:[],at:Date.now()};
+    if(!res.ok)throw Error('network');
+    const {message}=await res.json();
+    if(cleanDOI(message.DOI)!==doi)throw Error('mismatch');
+    const refs=[...new Set((message.reference||[]).map(r=>cleanDOI(r.DOI)).filter(validDOI))];
+    return {refs,at:Date.now()};
+  }
+
+  // Inverted indices avoid comparing pairs with no shared evidence.
+  async function bulkLinks(papers,base,progress,signal){
+    const next=structuredClone(base);
+    const ids=new Map(papers.map((p,i)=>[p.n.id,i]));
+    const targets=new Map(papers.map((p,i)=>[p.doi,i]).filter(([k])=>k));
+    const existing=new Set(),directed=new Set(),links=[];
+    next.edges=next.edges.filter(e=>!(e.relation==='similar'||e.relation==='coupling')||!ids.has(e.source)||!ids.has(e.target));
+    const code=(i,j)=>Math.min(i,j)*papers.length+Math.max(i,j);
+    for(const e of next.edges){
+      const i=ids.get(e.source),j=ids.get(e.target);
+      if(i===undefined||j===undefined)continue;
+      existing.add(code(i,j));
+      if(['cites','crossref'].includes(e.relation))directed.add(i+':'+j);
+    }
+    for(const [i,p] of papers.entries())for(const doi of p.refs){
+      const j=targets.get(doi);
+      if(j===undefined||i===j||directed.has(i+':'+j))continue;
+      const b=papers[j];
+      if(p.doi===b.doi||!p.doi)continue;
+      links.push({id:uid('cite'),source:p.n.id,target:b.n.id,relation:'crossref',label:'Cite · Crossref',why:p.doi+' → '+doi});
+      directed.add(i+':'+j);existing.add(code(i,j));b.incoming.add(p.n.id);
+    }
+    const buckets=new Map(),keys=[];
+    for(const [i,p] of papers.entries()){
+      const list=[];
+      for(const field of ['refs','incoming','tags','authors','words'])for(const x of p[field]){
+        const token=field+':'+x;
+        if(!buckets.has(token))buckets.set(token,[]);
+        buckets.get(token).push(i);list.push(token);
+      }
+      keys.push(list);
+    }
+    const best=papers.map(()=>[]);
+    function retain(i,pair){
+      const row=best[i];
+      if(row.length===5&&row[4].score>=pair.score)return;
+      row.push(pair);row.sort((a,b)=>b.score-a.score);if(row.length>5)row.pop();
+    }
+    for(let i=0;i<papers.length;i++){
+      if(i%20===0){
+        progress(i,papers.length);
+        await new Promise(r=>setTimeout(r,0));
+        if(signal.aborted)throw Error('cancel');
+      }
+      const hits=new Map();
+      for(const token of keys[i]){
+        const bucket=buckets.get(token);
+        if(/^(words|tags):/.test(token)&&bucket.length>Math.max(45,papers.length*.15))continue;
+        for(const j of bucket)if(j>i)hits.set(j,(hits.get(j)||0)+(token.startsWith('words:')?1:2));
+      }
+      for(const [j,count] of hits){
+        if(count<2||existing.has(code(i,j)))continue;
+        const a=papers[i],b=papers[j];
+        if(a.doi&&a.doi===b.doi)continue;
+        const match=comparePapers(a,b);
+        if(!match.score)continue;
+        const pair={i,j,score:match.score,bib:match.kind==='bib',why:match.why.join(' • ').slice(0,200)};
+        retain(i,pair);retain(j,pair);
+      }
+    }
+    for(const row of best)for(const p of row){
+      if(existing.has(code(p.i,p.j)))continue;
+      existing.add(code(p.i,p.j));
+      links.push({id:uid('auto'),source:papers[p.i].n.id,target:papers[p.j].n.id,
+        relation:p.bib?'coupling':'similar',label:p.bib?'Bibliographies liées':'Proximité',why:p.why});
+    }
+    next.edges.push(...links);
+    return next;
+  }
+
+  function setupBulk(){
+    const bar=document.createElement('div');bar.id='bulkBar';
+    bar.innerHTML='<button id="linkAll" class="button primary">Relier toute la bibliothèque</button><label><input id="useCrossref" type="checkbox" checked> Envoyer les DOI à Crossref</label>';
+    document.querySelector('.workspace').append(bar);
+    const summary=document.createElement('button');summary.className='text-button';summary.textContent='Bilan';summary.hidden=true;bar.append(summary);
+    const dialog=document.createElement('dialog');dialog.className='dialog';dialog.id='bulkDialog';
+    dialog.innerHTML=`<div class="picker"><div class="dialog-header"><h2>Carte de la bibliothèque</h2></div>
+      <div id="bulkPhase" role="status"></div>
+      <progress id="bulkMeter" max="1" value="0"></progress>
+      <div id="bulkStats"></div>
+      <div id="bulkResult"></div>
+      <div class="dialog-actions"><button class="button" id="bulkStop">Arrêter et afficher</button><button class="button primary" id="bulkDone" hidden>Voir la carte</button></div></div>`;
+    document.body.append(dialog);
+    let task;summary.onclick=()=>dialog.showModal();
+    $('bulkDone').onclick=()=>dialog.close();
+    $('bulkStop').onclick=()=>task?.abort();
+    dialog.oncancel=e=>{if(task){e.preventDefault();task.abort()}};
+    $('linkAll').onclick=async()=>{
+      if(task)return;
+      task=new AbortController();
+      const net=$('useCrossref').checked;
+      const signal=task.signal;
+      $('bulkStop').hidden=false;$('bulkDone').hidden=true;
+      $('bulkResult').textContent='';$('bulkStats').textContent='';
+      $('bulkPhase').textContent='Préparation de tous les articles…';
+      $('bulkMeter').value=0;dialog.showModal();
+      let db;
+      try{
+        const papers=[...literatureIndex(true).values()];
+        const groups=new Map();
+        for(const p of papers)if(validDOI(p.doi)){
+          if(!groups.has(p.doi))groups.set(p.doi,[]);
+          groups.get(p.doi).push(p);
+        }
+        let missing=papers.filter(p=>!validDOI(p.doi)).length,usable=0,empty=0,failed=0,cached=0,done=0,stop='',errors=0;
+        function report(){
+          $('bulkPhase').textContent=(net?'Bibliographies':'Données locales')+' · '+done+' / '+groups.size+' DOI distincts';
+          $('bulkMeter').value=done/(groups.size||1);
+          $('bulkStats').textContent=papers.length+' articles · '+missing+' sans DOI exploitable\n'+usable+' avec références DOI · '+empty+' sans référence DOI disponible\n'+cached+' DOI déjà en mémoire · '+failed+' article(s) en erreur · '+(papers.length-missing-empty-usable-failed)+' non vérifié(s)';
+        }
+        report();db=await refDB();
+        const queue=[];
+        function apply(doi,record,fromCache){
+          const group=groups.get(doi);
+          if(fromCache)cached++;
+          if(record.refs.length)usable+=group.length;else empty+=group.length;
+          for(const p of group)for(const ref of record.refs)p.refs.add(ref);
+          refMemory.set(doi,record);done++;report();
+        }
+        for(const [doi,group] of groups){
+          if(signal.aborted)break;
+          const local=group.find(p=>p.n.bibliography?.doi===doi)?.n.bibliography;
+          const record=local||refMemory.get(doi)||await cacheOp(db,doi);
+          if(record&&(local||Date.now()-record.at<(record.refs.length?30:1)*86400000))apply(doi,record,true);
+          else queue.push(doi);
+        }
+        if(net)for(const doi of queue){
+          if(signal.aborted)break;
+          try{
+            const record=await fetchBib(doi,signal);
+            apply(doi,record,false);await cacheOp(db,doi,record);errors=0;
+          }catch(err){
+            if(signal.aborted)break;
+            if(err.message==='limit'){stop='Limite Crossref atteinte. ';break}
+            failed+=groups.get(doi).length;done++;report();
+            if(++errors>=4){stop='Crossref indisponible. ';break}
+          }
+          if(done<groups.size)await new Promise(r=>setTimeout(r,350));
+        }
+        if(signal.aborted)stop='Lecture interrompue. ';
+        task=new AbortController();
+        const next=await bulkLinks(papers,state,(i,n)=>{
+          $('bulkPhase').textContent='Comparaison des articles · '+i+' / '+n;
+          $('bulkMeter').value=i/n;$('bulkStop').textContent='Annuler le calcul';
+        },task.signal);
+        const ids=new Set(papers.map(p=>p.n.id)),connected=new Set();
+        let citations=0,coupling=0,similar=0;
+        for(const e of next.edges)if(ids.has(e.source)&&ids.has(e.target)){
+          connected.add(e.source);connected.add(e.target);
+          if(['cites','crossref'].includes(e.relation))citations++;
+          if(e.relation==='coupling')coupling++;
+          if(e.relation==='similar')similar++;
+        }
+        next.project.updatedAt=new Date().toISOString();
+        next.project.globalMap=true;
+        const plural=(n,unit)=>n+' '+unit+(n===1?'':'s');
+        const phase=stop+connected.size+' articles reliés sur '+papers.length;
+        const result=plural(citations,'citation')+' · '+coupling+(coupling===1?' lien bibliographique':' liens bibliographiques')+' · '+plural(similar,'proximité')+' de métadonnées. Les articles isolés restent visibles. Taille des cercles selon les citations locales, couleur du bleu au rouge selon l’année, gris si inconnue. Les flèches orange indiquent les citations Crossref et les traits violets les bibliographies liées.';
+        next.project.globalReport={phase,stats:$('bulkStats').textContent,result};
+        localStorage.setItem(STORAGE_KEY,JSON.stringify(next));state=next;
+        resetView('article');refreshAll(true);
+        dialog.close();toast(phase+' · Voir le bilan');
+      }catch(err){
+        $('bulkPhase').textContent=err.message==='cancel'?'Calcul annulé.':err.name==='QuotaExceededError'?'Stockage local insuffisant. Le projet précédent est conservé.':'Impossible de terminer la carte.';
+        console.error(err.name);
+      }finally{
+        db?.close();task=null;$('bulkStop').hidden=true;$('bulkDone').hidden=false;$('bulkStop').textContent='Arrêter et afficher';
+      }
+    };
+  }
+
+  function literatureIndex(entire=false){
+    const allowed=entire?null:scope();
     const nodes=new Map();
     const stop=new Set('with from that into this study effects effect using between during human humans evidence role analysis review dans pour avec chez entre effets effet etude humaine humain'.split(' '));
     for(const n of state.nodes){
       if(!isArticle(n)||(allowed&&!allowed.has(n.id)))continue;
-      const doi=doiOf(n);
+      const doi=cleanDOI(doiOf(n));
       const year=Number(n.zYear||n.reference?.replace(/10\.\d{4,9}\/\S+/g,'').match(/\b(?:18|19|20)\d\d\b/)?.[0])||0;
       const words=new Set((normalize(n.title).match(/[\p{L}]{4,}/gu)||[]).filter(w=>!stop.has(w)));
       nodes.set(n.id,{n,year,doi,words,tags:new Set((n.tags||[]).map(normalize).filter(Boolean)),
         authors:new Set((n.zAuthors||[]).map(normalize).filter(Boolean)),related:new Map(),
-        refs:new Set(doi&&n.bibliography?.doi===doi?n.bibliography.refs:[]),incoming:new Set()});
+        refs:new Set(doi&&n.bibliography?.doi===doi?n.bibliography.refs:(refMemory.get(doi)?.refs||[])),incoming:new Set()});
     }
     const byDOI=new Map([...nodes.values()].filter(p=>p.doi).map(p=>[p.doi,p]));
     for(const p of nodes.values())for(const doi of p.refs){
@@ -513,7 +738,7 @@
     }
     for(const e of state.edges){
       const a=nodes.get(e.source),b=nodes.get(e.target);
-      if(!a||!b||a===b||e.relation==='similar')continue;
+      if(!a||!b||a===b||['similar','coupling'].includes(e.relation))continue;
       if(['cites','crossref'].includes(e.relation)){
         a.refs.add(b.doi||'local:'+b.n.id);b.incoming.add(a.n.id);
       }else{
@@ -742,7 +967,7 @@
   function bindUI() {
     $('connectionsList').onclick=e=>{const b=e.target.closest('[data-open]');if(b)openNode(b.dataset.open)};
     setupZotero();
-    setupNavigation();initViews();setupMap();
+    setupNavigation();initViews();setupMap();setupBulk();
     $("newNodeBtn").addEventListener("click", newNode);
     $("emptyAddBtn").addEventListener("click", newNode);
     $("closeInspectorBtn").addEventListener("click", closeInspector);
@@ -805,6 +1030,13 @@
   function refreshAll(relayout = false) {
     for(const id of folders)if(!state.nodes.some(n=>n.id===id))folders.delete(id);
     $('mapLaunch').hidden=!state.nodes.some(isArticle);
+    $('bulkBar').hidden=$('mapLaunch').hidden;
+    $('bulkBar').querySelector('.text-button').hidden=!state.project.globalReport;
+    if(state.project.globalReport){
+      const {phase,stats,result}=state.project.globalReport;
+      $('bulkPhase').textContent=phase;$('bulkStats').textContent=stats;$('bulkResult').textContent=result;
+      $('bulkMeter').value=1;$('bulkStop').hidden=true;$('bulkDone').hidden=false;
+    }
     $('views').hidden=!state.nodes.length;
     if(!state.nodes.length)mode='all';
     document.querySelector('.workspace').classList.toggle('has-data',!!state.nodes.length);
@@ -844,6 +1076,7 @@
           n?.title, n?.summary, n?.reference, n?.notes, ...(n?.tags || [])
         ].filter(Boolean).join(" "));
         const hidden = !n || (mode==="article"&&!isArticle(n)) || (mode!=="all"&&n.type!==mode) || (allowed&&!allowed.has(n.id)) || !activeTypes.has(n.type) || (q && !haystack.includes(q));
+        el.toggleClass("globalPaper",Boolean(mode==='article'&&state.project.globalMap&&n&&isArticle(n)));
         el.toggleClass("filtered", Boolean(hidden));
       });
       cy.edges().forEach(edge => {
@@ -970,7 +1203,7 @@
       const outgoing = e.source === id;
       const otherId = outgoing ? e.target : e.source;
       const other = state.nodes.find(n => n.id === otherId);
-      return `<button type="button" class="connection-item" data-open="${escapeHtml(otherId)}"><strong>${escapeHtml(other?.title || "Nœud inconnu")}</strong><span>${["zrelated","similar"].includes(e.relation)?"↔":outgoing ? "→" : "←"} ${escapeHtml(e.label || e.relation || "lié à")}</span>${e.why?"<span>"+escapeHtml(e.why)+"</span>":""}</button>`;
+      return `<button type="button" class="connection-item" data-open="${escapeHtml(otherId)}"><strong>${escapeHtml(other?.title || "Nœud inconnu")}</strong><span>${["zrelated","similar","coupling"].includes(e.relation)?"↔":outgoing ? "→" : "←"} ${escapeHtml(e.label || e.relation || "lié à")}</span>${e.why?"<span>"+escapeHtml(e.why)+"</span>":""}</button>`;
     }).join("");
   }
 
@@ -1017,7 +1250,45 @@
       cy.fit(visible,48);return;
     }
     if(visible.nodes().length>120){
-      // Arrange papers around their first collection, keeping all memberships as edges.
+      // For large networks, group by weighted neighbourhood, independent of folders.
+      if(mode==='article'){
+        const adj=new Map(visible.nodes().map(n=>[n.id(),[]]));
+        visible.edges().forEach(e=>{
+          const a=e.source().id(),b=e.target().id(),w=({crossref:6,cites:6,coupling:4,similar:1})[e.data('kind')]||2;
+          adj.get(a)?.push([b,w]);adj.get(b)?.push([a,w]);
+        });
+        const labels=new Map([...adj.keys()].map(id=>[id,id]));
+        for(let t=0;t<6;t++)for(const [id,peers] of adj){
+          const votes=new Map();
+          for(const [neighbour,w] of peers){
+            const label=labels.get(neighbour);votes.set(label,(votes.get(label)||0)+w);
+          }
+          let max=votes.get(labels.get(id))||0;
+          for(const [label,v] of votes)if(v>max){labels.set(id,label);max=v}
+        }
+        const groups=new Map();
+        for(const [id,label] of labels){
+          const key=adj.get(id).length?label:'isolated';
+          if(!groups.has(key))groups.set(key,[]);
+          groups.get(key).push(id);
+        }
+        const ordered=[...groups.values()].sort((a,b)=>b.length-a.length);
+        const limit=Math.sqrt(labels.size)*240;
+        let x=0,y=0,height=0;
+        cy.batch(()=>{
+          for(const group of ordered){
+            group.sort((a,b)=>adj.get(b).length-adj.get(a).length);
+            const radius=95*Math.sqrt(group.length),size=radius*2+125;
+            if(x&&x+size>limit){x=0;y+=height;height=0}
+            group.forEach((id,j)=>{
+              const r=92*Math.sqrt(j),a=j*2.39996;
+              cy.getElementById(id).position({x:x+radius+r*Math.cos(a),y:y+radius+r*Math.sin(a)});
+            });
+            x+=size;height=Math.max(height,size);
+          }
+        });
+        cy.fit(visible,28);return;
+      }
       const parents=new Map();
       for(const e of state.edges)if(e.relation==='zmember'&&!parents.has(e.source))parents.set(e.source,e.target);
       const groups=new Map();
