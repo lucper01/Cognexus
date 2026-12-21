@@ -24,6 +24,69 @@
   const uid = (prefix) => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
   let state = loadState();
+  let dbProject, studio, booted=false;
+  async function projectDB(){
+    if(dbProject)return dbProject;
+    return new Promise((ok,fail)=>{
+      const req=indexedDB.open('cognexus-projects',1);
+      req.onupgradeneeded=()=>req.result.createObjectStore('projects');
+      req.onerror=()=>fail(req.error);
+      req.onsuccess=()=>{dbProject=req.result;ok(dbProject)};
+    });
+  }
+  async function persist(value){
+    const text=JSON.stringify(value);
+    if(!dbProject&&text.length<1900000){
+      try{localStorage.setItem(STORAGE_KEY,text);return}catch{}
+    }
+    const db=await projectDB();
+    await new Promise((ok,fail)=>{
+      const tx=db.transaction('projects','readwrite');
+      tx.oncomplete=ok;tx.onabort=()=>fail(tx.error);
+      tx.objectStore('projects').put(value,'main');
+    });
+    localStorage.setItem(STORAGE_KEY,JSON.stringify({indexed:true}));
+  }
+  async function start(){
+    try{
+      if(JSON.parse(localStorage.getItem(STORAGE_KEY)||'null')?.indexed){
+        const db=await projectDB();
+        state=await new Promise((ok,fail)=>{
+          const r=db.transaction('projects').objectStore('projects').get('main');
+          r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);
+        });
+        if(!state?.nodes)throw Error('Missing local project');
+        mode=state.nodes.some(isArticle)?'global':'all';
+      }
+    }catch{alert("Projet local inaccessible. Rechargez la page sans effacer les données du navigateur.");return}
+    if(window.CXStudio&&window.CXScene&&window.CXAnalysis)document.body.classList.add('cx-active');
+    init();booted=true;
+    if(window.CXStudio&&window.CXScene&&window.CXAnalysis){
+      studio=window.CXStudio({
+        state:()=>state, scope, isArticle, doiOf, exportProject, chooseFolders, setView,
+        editor(id){if(id)openNode(id);requestAnimationFrame(()=>{cy?.resize();runLayout()})},
+        async commit(next){
+          next.project.updatedAt=new Date().toISOString();
+          await persist(next);state=next;
+        },
+        sync(){refreshAll(true)},
+        async cache(){
+          const db=await refDB();
+          if(!db)return;
+          try{
+            const tx=db.transaction('refs');
+            await new Promise((ok,fail)=>{
+              const r=tx.objectStore('refs').openCursor();
+              r.onsuccess=()=>{const c=r.result;if(!c)return ok();if(!refMemory.has(c.key))refMemory.set(c.key,c.value);c.continue()};
+              r.onerror=()=>fail(r.error);
+            });
+          }finally{db.close()}
+        },
+        cached:d=>refMemory.get(d)?.refs,
+        launch:()=>document.getElementById('zoteroBtn').click()
+      });
+    }
+  }
   let selectedNodeId = null;
   let editingNewNode = false;
   let activeTypes = new Set(Object.keys(TYPES));
@@ -79,7 +142,7 @@
 
   function saveState(message = "Sauvegardé localement") {
     state.project.updatedAt = new Date().toISOString();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    persist(state).catch(()=>alert("Échec du stockage. Exportez le projet en JSON avant de quitter."));
     $("saveState").textContent = message;
     window.setTimeout(() => $("saveState").textContent = "Sauvegardé localement", 1000);
   }
@@ -92,6 +155,7 @@
     $("projectName").value = state.project.name || "Mon projet de recherche";
 
     if (typeof cytoscape !== "function") {
+      navigator.serviceWorker?.register("./sw.js").catch(()=>{});
       $("emptyState").classList.add("visible");
       $("emptyState").querySelector("h2").textContent = "Impossible de charger le moteur du graphe";
       $("emptyState").querySelector("p").textContent = "Vérifiez la connexion réseau puis rechargez la page.";
@@ -100,7 +164,7 @@
 
     cy = cytoscape({
       container: $("cy"),
-      elements: graphElements(),
+      elements: document.body.classList.contains("cx-active")?[]:graphElements(),
       minZoom: 0.008,
       maxZoom: 2.8,
       wheelSensitivity: 0.18,
@@ -325,7 +389,7 @@
     }
     $('folderSearch').oninput=render;$('deep').onchange=count;
     $('noFolders').onclick=()=>{pending.clear();$('folderSearch').value='';render()};
-    $('useFolders').onclick=()=>{folders=pending;recursive=$('deep').checked;d.close();setView(mode==='collection'?'collection':'article')};
+    $('useFolders').onclick=()=>{folders=pending;recursive=$('deep').checked;d.close();setView(mode==='collection'?'collection':'article');studio?.selectedFolders()};
     render();d.showModal();
   }
   function initViews(){
@@ -372,7 +436,7 @@
         next.edges.push({id:uid('cite'),source:node.id,target:n.id,relation:'crossref',label:'Cite · Crossref',why:doi+' → '+doiOf(n)});
       }
       next.nodes.find(n=>n.id===node.id).bibliography={doi,refs:[...cited]};
-      connectPapers(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));state=next;
+      connectPapers(next);await persist(next);state=next;
       refreshAll(true);if(selectedNodeId)renderConnections(selectedNodeId);
       toast(matches.length+' référence(s) dans le projet sur '+cited.size+' DOI cités');
     }catch{toast('Vérification indisponible. Réessayez plus tard.')}
@@ -406,9 +470,12 @@
       const authors=(r.creators||[]).map(a=>a.name||a.lastName).filter(Boolean).join(', ');
       const ref=[authors,r.date,r.publicationTitle,r.DOI].filter(Boolean).join(' · ');
       const tags=(r.tags||[]).map(t=>t.tag).filter(Boolean);
-      add(item(r.key),'article',r.title||r.shortTitle||r.key,{tags,reference:ref,url:'https://www.zotero.org/users/'+user+'/items/'+r.key,summary:(r.abstractNote||'').slice(0,480)});
+      add(item(r.key),'article',r.title||r.shortTitle||r.key,{tags,reference:ref,url:'https://www.zotero.org/users/'+user+'/items/'+r.key,summary:r.abstractNote||''});
       const paper=nodes.get(item(r.key));
-      paper.zAuthors=(r.creators||[]).filter(a=>a.creatorType==='author'&&a.lastName&&a.firstName).map(a=>a.lastName+', '+a.firstName);
+      if(!paper.summary||paper.summary===r.abstractNote?.slice(0,480)||paper.abstractSource&&r.abstractNote){paper.summary=r.abstractNote||paper.summary||'';paper.abstractSource='Zotero'}
+      paper.journal=r.publicationTitle||r.proceedingsTitle||'';
+      paper.zKey=r.key;paper.zUser=user;
+      paper.zAuthors=(r.creators||[]).filter(a=>a.creatorType==='author').map(a=>a.name||[a.lastName,a.firstName].filter(Boolean).join(', ')).filter(Boolean);
       paper.zYear=String(r.date||'').match(/\b(?:18|19|20)\d\d\b/)?.[0]||'';
       paper.doi=r.DOI||'';paper.zType=r.itemType;
       const groups=(r.collections||[]).map(folder).filter(id=>nodes.has(id));
@@ -465,21 +532,31 @@
     dialog.className='dialog';
     dialog.innerHTML=`<form autocomplete="off">
       <div class="dialog-header"><h2>Relier ma bibliothèque</h2><button class="icon-button" type="button" aria-label="Fermer">×</button></div>
-      <div>Les publications de toute la bibliothèque seront importées. Filtrez ensuite par dossier. Les pointillés indiquent des proximités calculées par noms d’auteurs, tags ou mots du titre. Les citations se vérifient dans chaque fiche avec Crossref.</div>
+      <div>Les publications de toute la bibliothèque seront importées. Filtrez ensuite par dossier. La carte distingue les citations identifiées des ressemblances calculées.</div>
       <label><span>Clé API Zotero personnelle</span><input type="password" autocomplete="off" required placeholder="Coller la clé ici" spellcheck="false"></label>
       <a style="color:var(--accent)" href="https://www.zotero.org/settings/keys/new" target="_blank" rel="noreferrer">Créer une clé en lecture seule ↗</a>
       <small>Autoriser la lecture de la bibliothèque personnelle. La clé est transmise uniquement à Zotero. Les métadonnées importées restent dans le navigateur et figurent dans les exports du projet.</small>
-      <div role="status"></div><button class="button primary" type="submit">Générer le graphe</button></form>`;
+      <label style="display:flex;align-items:center"><input style="width:auto" type="checkbox" id="cxAuto" checked> Vérifier les bibliographies avec Crossref après import (envoi des DOI)</label>
+      <label style="display:flex;align-items:center"><input style="width:auto" type="checkbox" id="cxExtra"> Si Crossref ne fournit aucune référence, envoyer aussi le DOI à Semantic Scholar et OpenCitations</label>
+      <div role="status"></div><button class="button primary" type="submit">Générer mon univers scientifique</button></form>`;
     document.body.append(dialog);
     const form=dialog.querySelector('form'),input=form.querySelector('input'),submit=form.querySelector('[type=submit]');
     let controller;
     const say=t=>dialog.querySelector('[role=status]').textContent=t;
-    btn.onclick=()=>{say('');dialog.showModal();input.focus()};
+    
+    const enLabels=['Connect my library','Import publications from your whole library. You can filter by collection afterwards.','Personal Zotero API key','Paste key here','Create a read-only key ↗','Enable personal library read access. Only Zotero receives your key. Metadata is saved locally and included in project exports.','Check references with Crossref after import (sends DOIs)','If no references are returned, also send the DOI to Semantic Scholar and OpenCitations','Generate my scientific universe'];
+    const targets=[form.querySelector('h2'),form.children[1],form.querySelector('label span'),input,form.querySelector('a'),form.querySelector('small'),$('cxAuto').parentNode.lastChild,$('cxExtra').parentNode.lastChild,submit];
+    const frLabels=targets.map(el=>el===input?el.placeholder:el.textContent);
+    btn.onclick=()=>{
+      const labels=document.documentElement.lang==='en'?enLabels:frLabels;
+      targets.forEach((el,i)=>{if(el===input)el.placeholder=labels[i];else el.textContent=labels[i]});
+      say('');dialog.showModal();input.focus()
+    };
     dialog.querySelector('button').onclick=()=>dialog.close();
     dialog.onclose=()=>{controller?.abort();input.value='';submit.disabled=false};
     form.onsubmit=async e=>{
       e.preventDefault();
-      if(!cy)return say('Le moteur graphique est indisponible. Recharge la page en ligne.');
+      if(!cy&&!studio)return say('Le moteur graphique est indisponible. Recharge la page en ligne.');
       const key=input.value.trim();input.value='';
       if(!key||submit.disabled)return;
       controller=new AbortController();
@@ -502,10 +579,11 @@
         const next=mergeLibrary(state,...data);
         const count=next.nodes.length-state.nodes.length;
         next.project.updatedAt=new Date().toISOString();
-        localStorage.setItem(STORAGE_KEY,JSON.stringify(next));
+        await persist(next);
         state=next;
         mode='global';activeTypes=new Set(Object.keys(TYPES));$('searchInput').value='';closeInspector();
-        closeInspector();refreshAll(true);dialog.close();toast(count+' nouveaux nœuds · Zotero');
+        refreshAll(true);dialog.close();toast(count+' nouveaux nœuds · Zotero');
+        if($('cxAuto').checked&&state.nodes.some(isArticle)){$('useCrossref').checked=true;$('linkAll').click()}
       }catch(err){
         if(!signal.aborted)say(err.name==='QuotaExceededError'?'Stockage local insuffisant. Exportez votre projet avant de libérer de l’espace.':err.message==='access'?'Clé refusée ou lecture de la bibliothèque personnelle non autorisée.':'Import interrompu. Vérifiez la connexion à Zotero puis réessayez.');
       }finally{if(!signal.aborted)submit.disabled=false}
@@ -547,7 +625,7 @@
     const {message}=await res.json();
     if(cleanDOI(message.DOI)!==doi)throw Error('mismatch');
     const refs=[...new Set((message.reference||[]).map(r=>cleanDOI(r.DOI)).filter(validDOI))];
-    return {refs,at:Date.now()};
+    return {refs,at:Date.now(),source:'Crossref',meta:window.CXSources?.cross(message)};
   }
 
   // Inverted indices avoid comparing pairs with no shared evidence.
@@ -569,7 +647,7 @@
       if(j===undefined||i===j||directed.has(i+':'+j))continue;
       const b=papers[j];
       if(p.doi===b.doi||!p.doi)continue;
-      links.push({id:uid('cite'),source:p.n.id,target:b.n.id,relation:'crossref',label:'Cite · Crossref',why:p.doi+' → '+doi});
+      links.push({id:uid('cite'),source:p.n.id,target:b.n.id,relation:'crossref',label:'Cite · '+(refMemory.get(p.doi)?.source||'Crossref'),why:p.doi+' → '+doi});
       directed.add(i+':'+j);existing.add(code(i,j));b.incoming.add(p.n.id);
     }
     const buckets=new Map(),keys=[];
@@ -640,7 +718,7 @@
     $('linkAll').onclick=async()=>{
       if(task)return;
       task=new AbortController();
-      const net=$('useCrossref').checked;
+      const net=$('useCrossref').checked,extra=$('cxExtra').checked,blocked=new Set();
       const signal=task.signal;
       $('bulkStop').hidden=false;$('bulkDone').hidden=true;
       $('bulkResult').textContent='';$('bulkStats').textContent='';
@@ -673,13 +751,17 @@
           if(signal.aborted)break;
           const local=group.find(p=>p.n.bibliography?.doi===doi)?.n.bibliography;
           const record=local||refMemory.get(doi)||await cacheOp(db,doi);
-          if(record&&(local||Date.now()-record.at<(record.refs.length?30:1)*86400000))apply(doi,record,true);
+          if(record&&!(extra&&!record.refs.length)&&(!record.at||Date.now()-record.at<(record.refs.length?30:1)*86400000))apply(doi,record,true);
           else queue.push(doi);
         }
         if(net)for(const doi of queue){
           if(signal.aborted)break;
           try{
-            const record=await fetchBib(doi,signal);
+            let record=await fetchBib(doi,signal);
+            if(extra&&!record.refs.length&&window.CXSources){
+              const additional=await CXSources.enrich(doi,signal,blocked);
+              if(additional)record={...record,...additional};
+            }
             apply(doi,record,false);await cacheOp(db,doi,record);errors=0;
           }catch(err){
             if(signal.aborted)break;
@@ -704,12 +786,24 @@
           if(e.relation==='similar')similar++;
         }
         next.project.updatedAt=new Date().toISOString();
+        for(const n of next.nodes){
+          if(!isArticle(n))continue;
+          const doi=cleanDOI(doiOf(n)),data=refMemory.get(doi);
+          if(!data)continue;
+          n.bibliography={doi,refs:data.refs,source:data.source||'Crossref',at:data.at};
+          const m=data.meta;
+          if(m){
+            if(!n.summary&&m.abstract){n.summary=m.abstract;n.abstractSource=m.source}
+            n.journal||=m.journal||'';n.zYear||=m.year||'';
+            if(!n.zAuthors?.length)n.zAuthors=m.authors||[];
+          }
+        }
         next.project.globalMap=true;
         const plural=(n,unit)=>n+' '+unit+(n===1?'':'s');
         const phase=stop+connected.size+' articles reliés sur '+papers.length;
-        const result=plural(citations,'citation')+' · '+coupling+(coupling===1?' lien bibliographique':' liens bibliographiques')+' · '+plural(similar,'proximité')+' de métadonnées. Les articles isolés restent visibles. Taille des cercles selon les citations locales, couleur du bleu au rouge selon l’année, gris si inconnue. Les flèches orange indiquent les citations Crossref et les traits violets les bibliographies liées.';
+        const result=plural(citations,'citation')+' · '+coupling+(coupling===1?' lien bibliographique':' liens bibliographiques')+' · '+plural(similar,'proximité')+' de métadonnées. Les articles isolés restent visibles.';
         next.project.globalReport={phase,stats:$('bulkStats').textContent,result};
-        localStorage.setItem(STORAGE_KEY,JSON.stringify(next));state=next;
+        await persist(next);state=next;
         mode='global';activeTypes=new Set(Object.keys(TYPES));$('searchInput').value='';closeInspector();refreshAll(true);
         dialog.close();toast(phase+' · Voir le bilan');
       }catch(err){
@@ -1015,6 +1109,7 @@
     });
 
     document.addEventListener("keydown", e => {
+      if(document.body.classList.contains('cx-active'))return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         $("searchInput").focus();
@@ -1031,6 +1126,7 @@
   }
 
   function refreshAll(relayout = false) {
+    if(booted&&studio&&document.body.classList.contains('cx-active'))studio.reload();
     for(const id of folders)if(!state.nodes.some(n=>n.id===id))folders.delete(id);
     $('mapLaunch').hidden=!state.nodes.some(isArticle);
     const globalTab=document.querySelector('[data-view=global]');
@@ -1051,7 +1147,7 @@
     $("edgeCount").textContent = state.edges.length;
     $("emptyState").classList.toggle("visible", state.nodes.length === 0);
 
-    if (cy) {
+    if (cy && !document.body.classList.contains('cx-active')) {
       const positions = new Map(cy.nodes().map(n => [n.id(), n.position()]));
       cy.elements().remove();
       cy.add(graphElements());
@@ -1188,6 +1284,7 @@
       const index = state.nodes.findIndex(n => n.id === selectedNodeId);
       if (index < 0) return;
       state.nodes[index] = { ...state.nodes[index], ...data };
+      if(state.nodes[index].review)state.nodes[index].review.notes=data.notes;
       saveState("Modifications enregistrées");
       refreshAll(false);
       openNode(selectedNodeId);
@@ -1232,7 +1329,7 @@
       toast("Ajoutez au moins deux nœuds.");
       return;
     }
-    const options = state.nodes.map(n => `<option value="${n.id}">${escapeHtml(n.title)}</option>`).join("");
+    const options = state.nodes.map(n => `<option value="${escapeHtml(String(n.id))}">${escapeHtml(n.title)}</option>`).join("");
     $("edgeSource").innerHTML = options;
     $("edgeTarget").innerHTML = options;
     $("edgeLabel").value = "";
@@ -1360,7 +1457,7 @@
     if (!file) return;
     try {
       const parsed = JSON.parse(await file.text());
-      if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) throw new Error("Format non reconnu");
+      if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)||parsed.nodes.some(n=>typeof n?.id!=='string'||typeof n.title!=='string'||(n.tags&&!Array.isArray(n.tags)))||new Set(parsed.nodes.map(n=>n.id)).size!==parsed.nodes.length||parsed.edges.some(e=>typeof e?.source!=='string'||typeof e?.target!=='string')) throw new Error("Format non reconnu");
       state = {
         schemaVersion: parsed.schemaVersion || 1,
         project: parsed.project || { name: file.name.replace(/\.json$/i, "") },
@@ -1432,11 +1529,12 @@
   }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
+    document.addEventListener("DOMContentLoaded", start);
   } else {
-    init();
+    start();
   }
 })();
+
 
 
 
