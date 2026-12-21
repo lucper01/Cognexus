@@ -5,6 +5,7 @@
   const THEME_KEY = "cognexus.theme";
 
   const TYPES = {
+    collection: { label: "Collection", color: "#ac5145", shape: "round-rectangle" },
     concept:    { label: "Concept", color: "#4f7c67", shape: "ellipse" },
     article:    { label: "Article", color: "#61799b", shape: "round-rectangle" },
     hypothesis: { label: "Hypothèse", color: "#9b6f45", shape: "diamond" },
@@ -100,11 +101,11 @@
     cy = cytoscape({
       container: $("cy"),
       elements: graphElements(),
-      minZoom: 0.18,
+      minZoom: 0.008,
       maxZoom: 2.8,
       wheelSensitivity: 0.18,
       style: graphStyle(),
-      layout: { name: "cose", animate: false, fit: true, padding: 70, nodeRepulsion: 420000, idealEdgeLength: 125 }
+      layout: state.nodes.length>120 ? {name:"preset"} : { name: "cose", animate: false, fit: true, padding: 70, nodeRepulsion: 420000, idealEdgeLength: 125 }
     });
 
     cy.on("tap", "node", (evt) => openNode(evt.target.id()));
@@ -113,7 +114,7 @@
     });
     cy.on("dbltap", "node", (evt) => openNode(evt.target.id()));
 
-    refreshAll(false);
+    refreshAll(state.nodes.length>120);
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -121,10 +122,11 @@
   }
 
   function graphElements() {
+    const valid = new Set(state.nodes.map(n=>n.id));
     const nodes = state.nodes.map(n => ({
       data: {
         id: n.id,
-        label: n.title || "Sans titre",
+        label: n.title?.length>80?n.title.slice(0,77)+"…":n.title || "Sans titre",
         type: n.type,
         status: n.status,
         color: TYPES[n.type]?.color || "#6a756f",
@@ -132,7 +134,7 @@
       }
     }));
     const edges = state.edges
-      .filter(e => state.nodes.some(n => n.id === e.source) && state.nodes.some(n => n.id === e.target))
+      .filter(e => valid.has(e.source) && valid.has(e.target))
       .map(e => ({ data: { id: e.id, source: e.source, target: e.target, label: e.label || e.relation || "lié à" } }));
     return [...nodes, ...edges];
   }
@@ -213,7 +215,135 @@
     });
   }
 
+  function mergeLibrary(base, user, collections, records) {
+    const next = structuredClone(base);
+    const prefix = 'zt_'+user+'_';
+    const nodes = new Map(next.nodes.map(n=>[n.id,n]));
+    const edges = new Set(next.edges.map(e=>e.source+'|'+e.target+'|'+e.relation));
+    function add(id,type,title,data={}) {
+      if(nodes.has(id)) return;
+      const n={id,type,title,status:'to-check',tags:[],notes:'',reference:'',summary:'',url:'',...data};
+      next.nodes.push(n); nodes.set(id,n);
+    }
+    function link(source,target,relation,label) {
+      const key=source+'|'+target+'|'+relation;
+      if(source===target||edges.has(key)||!nodes.has(target)||!nodes.has(source))return;
+      edges.add(key);next.edges.push({id:uid('edge'),source,target,relation,label});
+    }
+    const root=prefix+'root', folder=k=>prefix+'c_'+k, item=k=>prefix+'i_'+k;
+    add(root,'collection','Ma bibliothèque Zotero');
+    for(const c of collections)add(folder(c.key),'collection',c.name);
+    for(const c of collections)link(folder(c.key),nodes.has(folder(c.parentCollection))?folder(c.parentCollection):root,'zfolder','sous-collection');
+    const docs=records.filter(r=>!['note','attachment','annotation'].includes(r.itemType)&&r.key);
+    for(const r of docs) {
+      const authors=(r.creators||[]).map(a=>a.name||a.lastName).filter(Boolean).join(', ');
+      const ref=[authors,r.date,r.publicationTitle,r.DOI].filter(Boolean).join(' · ');
+      const tags=(r.tags||[]).map(t=>t.tag).filter(Boolean);
+      add(item(r.key),'article',r.title||r.shortTitle||r.key,{tags,reference:ref,url:'https://www.zotero.org/users/'+user+'/items/'+r.key,summary:(r.abstractNote||'').slice(0,480)});
+      const groups=(r.collections||[]).map(folder).filter(id=>nodes.has(id));
+      for(const id of groups.length?groups:[root])link(item(r.key),id,'zmember','appartient à');
+    }
+    for(const r of docs) {
+      const rel=r.relations?.['dc:relation']||[];
+      for(const uri of [].concat(rel)){
+        const key=String(uri).split('/').pop();
+        if(!String(uri).endsWith('/users/'+user+'/items/'+key))continue;
+        if(!edges.has(item(key)+'|'+item(r.key)+'|zrelated'))link(item(r.key),item(key),'zrelated','associé dans Zotero');
+      }
+    }
+    return next;
+  }
+
+  async function readLibrary(key,signal,progress) {
+    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    async function get(path,retries=2){
+      const res=await fetch('https://api.zotero.org/'+path,{headers:{'Zotero-API-Key':key,'Zotero-API-Version':'3'},signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+      if([429,503].includes(res.status)&&retries>0) {
+        progress('Zotero est occupé. Nouvelle tentative…');
+        await wait(1000*(Number(res.headers.get('Retry-After'))||5));
+        return get(path,retries-1);
+      }
+      if(!res.ok)throw new Error([401,403,404].includes(res.status)?'access':'network');
+      const data=await res.json();
+      const delay=Number(res.headers.get('Backoff'));
+      if(delay>0)await wait(delay*1000);
+      return data;
+    }
+    const {userID,access}=await get('keys/current');
+    if(!/^\d+$/.test(userID)||!access?.user?.library)throw new Error('access');
+    async function pages(path,label){
+      const all=[];
+      for(;;){
+        const page=await get('users/'+userID+'/'+path+'?limit=100&start='+all.length+'&include=data');
+        if(!Array.isArray(page))throw new Error('network');
+        for(const entry of page)all.push(entry.data);
+        progress(label+' · '+all.length);
+        if(page.length<100)return all;
+      }
+    }
+    return [userID,await pages('collections','Collections'),await pages('items/top','Documents')];
+  }
+
+  function setupZotero(){
+    const btn=document.createElement('button');
+    const responsive=document.createElement("style");
+    responsive.textContent="@media(max-width:600px){.topbar .brand{display:none}.topbar{grid-template-columns:minmax(0,1fr) auto}.topbar-actions{gap:4px}.topbar-actions .button{padding:7px}.search input{min-width:0}}";
+    document.head.append(responsive);
+    btn.className='button primary';btn.textContent='Zotero';btn.type='button';
+    $('themeBtn').before(btn);
+    const dialog=document.createElement('dialog');
+    dialog.className='dialog';
+    dialog.innerHTML=`<form autocomplete="off">
+      <div class="dialog-header"><h2>Relier ma bibliothèque</h2><button class="icon-button" type="button" aria-label="Fermer">×</button></div>
+      <div>Les collections, sous-collections, références et liens « Connexe » seront ajoutés au projet local. Les fiches existantes seront conservées.</div>
+      <label><span>Clé API Zotero personnelle</span><input type="password" autocomplete="off" required placeholder="Coller la clé ici" spellcheck="false"></label>
+      <a style="color:var(--accent)" href="https://www.zotero.org/settings/keys/new" target="_blank" rel="noreferrer">Créer une clé en lecture seule ↗</a>
+      <small>Autoriser la lecture de la bibliothèque personnelle. La clé est transmise uniquement à Zotero. Les métadonnées importées restent dans le navigateur et figurent dans les exports du projet.</small>
+      <div role="status"></div><button class="button primary" type="submit">Générer le graphe</button></form>`;
+    document.body.append(dialog);
+    const form=dialog.querySelector('form'),input=form.querySelector('input'),submit=form.querySelector('[type=submit]');
+    let controller;
+    const say=t=>dialog.querySelector('[role=status]').textContent=t;
+    btn.onclick=()=>{say('');dialog.showModal();input.focus()};
+    dialog.querySelector('button').onclick=()=>dialog.close();
+    dialog.onclose=()=>{controller?.abort();input.value='';submit.disabled=false};
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(!cy)return say('Le moteur graphique est indisponible. Recharge la page en ligne.');
+      const key=input.value.trim();input.value='';
+      if(!key||submit.disabled)return;
+      controller=new AbortController();
+      const {signal}=controller;
+      submit.disabled=true;say('Connexion à Zotero…');
+      try{
+        // Older offline workers cached every GET, including cross-origin requests.
+        const worker=navigator.serviceWorker?.controller;
+        if(worker){
+          const ready=await new Promise(resolve=>{
+            const channel=new MessageChannel();
+            channel.port1.onmessage=e=>resolve(e.data==='bypass');
+            worker.postMessage('zotero-cache-policy',[channel.port2]);
+            setTimeout(()=>resolve(false),1800);
+          });
+          if(!ready)return say('Actualisez Cognexus pour appliquer la mise à jour du cache avant de réessayer.');
+        }
+        const data=await readLibrary(key,signal,t=>{if(!signal.aborted)say(t)});
+        if(signal.aborted)return;
+        const next=mergeLibrary(state,...data);
+        const count=next.nodes.length-state.nodes.length;
+        next.project.updatedAt=new Date().toISOString();
+        localStorage.setItem(STORAGE_KEY,JSON.stringify(next));
+        state=next;
+        $('searchInput').value='';activeTypes=new Set(Object.keys(TYPES));
+        closeInspector();refreshAll(true);dialog.close();toast(count+' nouveaux nœuds · Zotero');
+      }catch(err){
+        if(!signal.aborted)say(err.name==='QuotaExceededError'?'Stockage local insuffisant. Exportez votre projet avant de libérer de l’espace.':err.message==='access'?'Clé refusée ou lecture de la bibliothèque personnelle non autorisée.':'Import interrompu. Vérifiez la connexion à Zotero puis réessayez.');
+      }finally{if(!signal.aborted)submit.disabled=false}
+    };
+  }
+
   function bindUI() {
+    setupZotero();
     $("newNodeBtn").addEventListener("click", newNode);
     $("emptyAddBtn").addEventListener("click", newNode);
     $("closeInspectorBtn").addEventListener("click", closeInspector);
@@ -231,7 +361,7 @@
       renderTypeFilters();
       applyFilters();
     });
-    $("searchInput").addEventListener("input", applyFilters);
+    $("searchInput").addEventListener("input", ()=>{applyFilters(); if(state.nodes.length>120&&cy?.nodes(':visible').length)cy.fit(cy.elements(':visible'),60)});
     $("projectName").addEventListener("change", (e) => {
       state.project.name = e.target.value.trim() || "Mon projet de recherche";
       saveState();
@@ -296,9 +426,10 @@
   function applyFilters() {
     if (!cy) return;
     const q = normalize($("searchInput").value.trim());
+    const byId=new Map(state.nodes.map(n=>[n.id,n]));
     cy.batch(() => {
       cy.nodes().forEach(el => {
-        const n = state.nodes.find(item => item.id === el.id());
+        const n = byId.get(el.id());
         const haystack = normalize([
           n?.title, n?.summary, n?.reference, n?.notes, ...(n?.tags || [])
         ].filter(Boolean).join(" "));
@@ -460,6 +591,29 @@
 
   function runLayout() {
     if (!cy || !cy.nodes(":visible").length) return;
+    if(state.nodes.length>120){
+      // Arrange papers around their first collection, keeping all memberships as edges.
+      const parents=new Map();
+      for(const e of state.edges)if(e.relation==='zmember'&&!parents.has(e.source))parents.set(e.source,e.target);
+      const groups=new Map();
+      cy.nodes().forEach(n=>{
+        const k=parents.get(n.id()) || (n.data('type')==='collection'?n.id():'manual');
+        if(!groups.has(k))groups.set(k,[]);
+        groups.get(k).push(n);
+      });
+      const limit=Math.sqrt(state.nodes.length)*235;
+      let x=0,y=0,height=0;
+      cy.batch(()=>{
+        for(const group of groups.values()){
+          group.sort((a,b)=>Number(b.data('type')==='collection')-Number(a.data('type')==='collection'));
+          const cols=Math.ceil(Math.sqrt(group.length)),width=cols*165+100;
+          if(x && x+width>limit){x=0;y+=height;height=0}
+          group.forEach((n,j)=>n.position({x:x+j%cols*165,y:y+Math.floor(j/cols)*155}));
+          x+=width;height=Math.max(height,Math.ceil(group.length/cols)*155+90);
+        }
+      });
+      cy.fit(cy.elements(':visible'),35);return;
+    }
     cy.layout({
       name: "cose",
       animate: true,
