@@ -57,3 +57,14 @@ La carte retient jusqu’à 20 voisins. Le diamètre représente les citations r
 Le classement local combine références partagées (couplage bibliographique), articles citant les deux publications (co-citation), citations directes, relations enregistrées et correspondances de noms d’auteurs, tags et mots des titres. Les recouvrements sont normalisés par la moyenne géométrique des tailles des ensembles. Les distances sont illustratives.
 
 Les vérifications Crossref conservent désormais les DOI cités, y compris ceux absents du projet. Pour enrichir une ancienne fiche, relancer la vérification depuis la fiche. Ces listes sont incluses dans les exports JSON. L’absence de lien peut simplement refléter une couverture bibliographique incomplète.
+
+
+## Relier toute la bibliothèque
+
+Le bouton analyse en une fois tous les articles déjà importés dans Cognexus, indépendamment de la sélection de dossiers et de la recherche. Il ouvre la vue Articles sans choisir de centre. La carte centrée reste accessible séparément.
+
+Par défaut, le bouton transmet les DOI des publications à Crossref, un à un, sans clé Zotero. Décocher cette option limite le calcul aux données disponibles localement. Seuls les articles importés apparaissent comme nœuds. Les références externes identifiées par DOI peuvent néanmoins établir un couplage bibliographique entre deux articles de la bibliothèque.
+
+Le calcul conserve les liens manuels et Zotero et ajoute les citations directes identifiables. Pour limiter la densité, chaque article propose ses cinq meilleurs rapprochements supplémentaires, puis les propositions sont réunies et dédoublonnées. Les liens indirects utilisent les bibliographies communes, les co-citations locales et les métadonnées. Les termes ou tags très fréquents sont écartés pour la recherche de candidats. Une absence de lien peut résulter de données manquantes.
+
+Le bouton Bilan détaille la dernière analyse. La lecture peut être arrêtée pour afficher une carte partielle, puis relancée. Le cache IndexedDB conserve localement les résultats Crossref des vérifications groupées, réutilisés pendant 30 jours pour les bibliographies avec DOI et un jour pour les résultats vides. Les requêtes échouées sont réessayées au prochain lancement. Réinitialiser le projet efface aussi ce cache. Le JSON exporté contient les liens générés mais pas le cache séparé.
