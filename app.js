@@ -114,7 +114,7 @@
     });
     cy.on("dbltap", "node", (evt) => openNode(evt.target.id()));
 
-    refreshAll(state.nodes.length>120);
+    refreshAll(state.nodes.length>120||mode!=="all");
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js").catch(() => {});
@@ -135,7 +135,7 @@
     }));
     const edges = state.edges
       .filter(e => valid.has(e.source) && valid.has(e.target))
-      .map(e => ({ data: { id: e.id, source: e.source, target: e.target, label: e.label || e.relation || "lié à" } }));
+      .map(e => ({ data: { id: e.id, source: e.source, target: e.target, kind:e.relation, label: e.label || e.relation || "lié à" } }));
     return [...nodes, ...edges];
   }
 
@@ -188,7 +188,10 @@
           "arrow-scale": .75
         }
       },
-      { selector: ".filtered", style: { "display": "none" } }
+      {selector:'edge[kind = "similar"]',style:{'line-style':'dashed','line-color':'#9287c8','target-arrow-shape':'none'}},
+      {selector:'edge[kind = "zrelated"]',style:{'target-arrow-shape':'none','line-color':'#0da999'}},
+      {selector:'edge[kind = "crossref"]',style:{'line-color':'#eb705c','target-arrow-color':'#eb705c','width':3}},
+      { selector: ".filtered" , style: { "display": "none" } }
     ];
   }
 
@@ -216,10 +219,154 @@
     });
   }
 
+  // Only bibliographic metadata is used for automatic similarities.
+  function connectPapers(project){
+    const papers=project.nodes.filter(isArticle);
+    const ignore=new Set('with from that into this study effects effect using between during human humans perception evidence role analysis review dans pour avec chez entre effets effet etude humaine humain'.split(' '));
+    const buckets=new Map(), candidates=new Map();
+    for(const n of papers){
+      const features=[...(n.zAuthors||[]).map(s=>'Auteur · '+s),...(n.tags||[]).map(s=>'Tag · '+s),
+        ...(normalize(n.title).match(/[\p{L}]{4,}/gu)||[]).filter(s=>!ignore.has(s)).map(s=>'Titre · '+s)];
+      for(const token of new Set(features.map(normalize))){
+        if(!buckets.has(token))buckets.set(token,[]);
+        buckets.get(token).push(n.id);
+      }
+    }
+    const blocked=new Set(project.edges.filter(e=>e.relation!=='similar').map(e=>[e.source,e.target].sort().join('|')));
+    project.edges=project.edges.filter(e=>e.relation!=='similar');
+    for(const [token,values] of buckets){
+      const ids=[...new Set(values)];
+      if(ids.length<2||ids.length>45)continue;
+      for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++){
+        const [source,target]=[ids[i],ids[j]].sort(),key=source+'|'+target;
+        if(blocked.has(key))continue;
+        if(!candidates.has(key))candidates.set(key,{source,target,score:0,why:[]});
+        const entry=candidates.get(key);
+        entry.score+=token.startsWith('auteur')?4:token.startsWith('tag')?3:1;
+        entry.why.push(token);
+      }
+    }
+    const degree=new Map();
+    for(const pair of [...candidates.values()].filter(p=>p.score>=2).sort((a,b)=>b.score-a.score)){
+      const {source,target,why}=pair;
+      if([source,target].some(id=>degree.get(id)>=3))continue;
+      for(const id of [source,target])degree.set(id,(degree.get(id)||0)+1);
+      project.edges.push({id:uid('sim'),source,target,relation:'similar',label:'Proximité',why:why.slice(0,5).join(' / ')});
+    }
+  }
+
+  let mode=state.nodes.some(n=>String(n.id).startsWith('zt_')&&n.type==='article')?'article':'all',folders=new Set(),recursive=true;
+  const isArticle=n=>n.type==='article'&&(!n.zType||['journalArticle','magazineArticle','newspaperArticle','preprint','conferencePaper'].includes(n.zType));
+  const folderNodes=()=>state.nodes.filter(n=>n.type==='collection');
+  function scope(chosen=folders,deep=recursive){
+    if(!chosen.size)return null;
+    const ids=new Set(chosen);
+    const children=new Map();
+    for(const e of state.edges)if(e.relation==='zfolder'){
+      if(!children.has(e.target))children.set(e.target,[]);
+      children.get(e.target).push(e.source);
+    }
+    if(deep)for(const id of ids)for(const child of children.get(id)||[])ids.add(child);
+    for(const e of state.edges)if(e.relation==='zmember'&&ids.has(e.target))ids.add(e.source);
+    return ids;
+  }
+  function resetView(next='all'){
+    mode=next;folders.clear();recursive=true;activeTypes=new Set(Object.keys(TYPES));$('searchInput').value='';
+    closeInspector();
+  }
+  function setView(next){
+    mode=next;activeTypes=new Set(Object.keys(TYPES));$('searchInput').value='';
+    closeInspector();renderTypeFilters();applyFilters();runLayout();
+  }
+  function chooseFolders(){
+    const d=$('folderPicker'),list=$('folderList'),nodes=folderNodes(),pending=new Set(folders);
+    const titles=new Map(nodes.map(n=>[n.id,n.title]));
+    const parents=new Map(state.edges.filter(e=>e.relation==='zfolder').map(e=>[e.source,e.target]));
+    function path(n){
+      let id=n.id,seen=new Set(),parts=[];
+      while(titles.has(id)&&!seen.has(id)){seen.add(id);parts.unshift(titles.get(id));id=parents.get(id)}
+      return parts.join(' / ');
+    }
+    const sorted=nodes.map(n=>({id:n.id,path:path(n)})).sort((a,b)=>a.path.localeCompare(b.path,'fr'));
+    $('folderSearch').value='';$('deep').checked=recursive;
+    function count(){
+      const allowed=scope(pending,$('deep').checked);
+      const n=state.nodes.filter(n=>isArticle(n)&&(!allowed||allowed.has(n.id))).length;
+      $('folderSummary').textContent=(pending.size?pending.size+' dossier(s)':'Tous les dossiers')+' · '+n+' publication(s)';
+    }
+    function render(){
+      const q=normalize($('folderSearch').value);
+      list.replaceChildren();
+      for(const n of sorted.filter(n=>normalize(n.path).includes(q))){
+        const row=document.createElement('label'),check=document.createElement('input');
+        check.type='checkbox';check.checked=pending.has(n.id);
+        check.onchange=()=>{check.checked?pending.add(n.id):pending.delete(n.id);count()};
+        row.append(check,document.createTextNode(n.path));list.append(row);
+      }
+      if(!list.children.length)list.textContent=nodes.length?'Aucun dossier correspondant.':'Importez votre bibliothèque avec Zotero pour sélectionner ses dossiers.';
+      count();
+    }
+    $('folderSearch').oninput=render;$('deep').onchange=count;
+    $('noFolders').onclick=()=>{pending.clear();$('folderSearch').value='';render()};
+    $('useFolders').onclick=()=>{folders=pending;recursive=$('deep').checked;d.close();setView(mode==='all'?'article':mode)};
+    render();d.showModal();
+  }
+  function initViews(){
+    document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
+    $('folders').onclick=chooseFolders;
+    $('sidebarFolders').onclick=()=>{$('drawer').close();chooseFolders()};
+    $('restore').onclick=()=>{resetView();refreshAll(true)};
+    $('checkRefs').onclick=lookupReferences;
+    $('resetBackup').onclick=exportProject;
+    $('erase').onclick=()=>{
+      state=freshState();resetView();$('projectName').value=state.project.name;
+      saveState();$('resetDialog').close();refreshAll(false);cy?.reset();toast('Projet réinitialisé');
+    };
+    $('resetMenu').onclick=()=>{$('drawer').close();clearProject()};
+    $('focusPaper').onclick=()=>{
+      const id=selectedNodeId;
+      if(!id)return;
+      folders.clear();setView('article');
+      const group=cy.getElementById(id).closedNeighborhood().not('.filtered');
+      cy.elements().difference(group).addClass('filtered');updateVisibleCount();runLayout();
+    };
+  }
+  const doiOf=n=>(n.doi||n.reference?.match(/10\.\d{4,9}\/[^\s]+/i)?.[0]||'').trim().toLowerCase();
+  async function lookupReferences(){
+    const node=state.nodes.find(n=>n.id===selectedNodeId);
+    if(!node||!doiOf(node))return;
+    const doi=doiOf(node),button=$('checkRefs');
+    if(!confirm('Rechercher les références de cet article sur Crossref ? Seul ce DOI sera transmis à Crossref.\n'+doi))return;
+    button.disabled=true;
+    try{
+      const response=await fetch('https://api.crossref.org/works/'+encodeURIComponent(doi),{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(18000)});
+      if(!response.ok)throw Error();
+      const {message}=await response.json();
+      if(!state.nodes.includes(node))return;
+      if(message.DOI?.toLowerCase()!==doi)throw Error();
+      const cited=new Set((message.reference||[]).map(r=>r.DOI?.toLowerCase()).filter(Boolean));
+      if(!cited.size)return toast('Aucun DOI de référence disponible pour cet article.');
+      const matches=state.nodes.filter(n=>n.type==='article'&&n!==node&&cited.has(doiOf(n)));
+      const next=structuredClone(state);
+      for(const n of matches){
+        if(next.edges.some(e=>e.source===node.id&&e.target===n.id&&e.relation==='crossref'))continue;
+        next.edges.push({id:uid('cite'),source:node.id,target:n.id,relation:'crossref',label:'Cite · Crossref',why:doi+' → '+doiOf(n)});
+      }
+      if(matches.length){
+        connectPapers(next);localStorage.setItem(STORAGE_KEY,JSON.stringify(next));state=next;
+        refreshAll(true);if(selectedNodeId)renderConnections(selectedNodeId);
+      }
+      toast(matches.length+' référence(s) dans le projet sur '+cited.size+' DOI cités');
+    }catch{toast('Vérification indisponible. Réessayez plus tard.')}
+    finally{button.disabled=false}
+  }
+
   function mergeLibrary(base, user, collections, records) {
     const next = structuredClone(base);
     const prefix = 'zt_'+user+'_';
     const nodes = new Map(next.nodes.map(n=>[n.id,n]));
+    const current=new Set(records.map(r=>prefix+'i_'+r.key));
+    next.edges=next.edges.filter(e=>!(e.source.startsWith(prefix)&&((current.has(e.source)&&['zmember','zrelated'].includes(e.relation))||e.relation==='zfolder')));
     const edges = new Set(next.edges.map(e=>e.source+'|'+e.target+'|'+e.relation));
     function add(id,type,title,data={}) {
       if(nodes.has(id)) return;
@@ -241,6 +388,9 @@
       const ref=[authors,r.date,r.publicationTitle,r.DOI].filter(Boolean).join(' · ');
       const tags=(r.tags||[]).map(t=>t.tag).filter(Boolean);
       add(item(r.key),'article',r.title||r.shortTitle||r.key,{tags,reference:ref,url:'https://www.zotero.org/users/'+user+'/items/'+r.key,summary:(r.abstractNote||'').slice(0,480)});
+      const paper=nodes.get(item(r.key));
+      paper.zAuthors=(r.creators||[]).filter(a=>a.creatorType==='author'&&a.lastName&&a.firstName).map(a=>a.lastName+', '+a.firstName);
+      paper.doi=r.DOI||'';paper.zType=r.itemType;
       const groups=(r.collections||[]).map(folder).filter(id=>nodes.has(id));
       for(const id of groups.length?groups:[root])link(item(r.key),id,'zmember','appartient à');
     }
@@ -252,6 +402,7 @@
         if(!edges.has(item(key)+'|'+item(r.key)+'|zrelated'))link(item(r.key),item(key),'zrelated','associé dans Zotero');
       }
     }
+    connectPapers(next);
     return next;
   }
 
@@ -294,7 +445,7 @@
     dialog.className='dialog';
     dialog.innerHTML=`<form autocomplete="off">
       <div class="dialog-header"><h2>Relier ma bibliothèque</h2><button class="icon-button" type="button" aria-label="Fermer">×</button></div>
-      <div>Les collections, sous-collections, références et liens « Connexe » seront ajoutés au projet local. Les fiches existantes seront conservées.</div>
+      <div>Les publications de toute la bibliothèque seront importées. Filtrez ensuite par dossier. Les pointillés indiquent des proximités calculées par noms d’auteurs, tags ou mots du titre. Les citations se vérifient dans chaque fiche avec Crossref.</div>
       <label><span>Clé API Zotero personnelle</span><input type="password" autocomplete="off" required placeholder="Coller la clé ici" spellcheck="false"></label>
       <a style="color:var(--accent)" href="https://www.zotero.org/settings/keys/new" target="_blank" rel="noreferrer">Créer une clé en lecture seule ↗</a>
       <small>Autoriser la lecture de la bibliothèque personnelle. La clé est transmise uniquement à Zotero. Les métadonnées importées restent dans le navigateur et figurent dans les exports du projet.</small>
@@ -333,7 +484,7 @@
         next.project.updatedAt=new Date().toISOString();
         localStorage.setItem(STORAGE_KEY,JSON.stringify(next));
         state=next;
-        $('searchInput').value='';activeTypes=new Set(Object.keys(TYPES));
+        resetView('article');
         closeInspector();refreshAll(true);dialog.close();toast(count+' nouveaux nœuds · Zotero');
       }catch(err){
         if(!signal.aborted)say(err.name==='QuotaExceededError'?'Stockage local insuffisant. Exportez votre projet avant de libérer de l’espace.':err.message==='access'?'Clé refusée ou lecture de la bibliothèque personnelle non autorisée.':'Import interrompu. Vérifiez la connexion à Zotero puis réessayez.');
@@ -376,8 +527,9 @@
   }
 
   function bindUI() {
+    $('connectionsList').onclick=e=>{const b=e.target.closest('[data-open]');if(b)openNode(b.dataset.open)};
     setupZotero();
-    setupNavigation();
+    setupNavigation();initViews();
     $("newNodeBtn").addEventListener("click", newNode);
     $("emptyAddBtn").addEventListener("click", newNode);
     $("closeInspectorBtn").addEventListener("click", closeInspector);
@@ -389,13 +541,16 @@
     $("cancelEdgeBtn").addEventListener("click", () => $("edgeDialog").close());
     $("edgeForm").addEventListener("submit", saveEdgeFromForm);
     $("layoutBtn").addEventListener("click", runLayout);
-    $("fitBtn").addEventListener("click", () => cy?.fit(cy.elements(":visible"), 60));
+    $("fitBtn").addEventListener("click", () => cy?.fit(cy.elements().not('.filtered'), 60));
     $("allTypesBtn").addEventListener("click", () => {
       activeTypes = new Set(Object.keys(TYPES));
       renderTypeFilters();
       applyFilters();
     });
-    $("searchInput").addEventListener("input", ()=>{applyFilters(); if(state.nodes.length>120&&cy?.nodes(':visible').length)cy.fit(cy.elements(':visible'),60)});
+    $('searchInput').addEventListener('input',()=>{
+      applyFilters();
+      if(cy?.nodes().not('.filtered').length)cy.fit(cy.elements().not('.filtered'),48);
+    });
     $("projectName").addEventListener("change", (e) => {
       state.project.name = e.target.value.trim() || "Mon projet de recherche";
       saveState();
@@ -435,6 +590,10 @@
   }
 
   function refreshAll(relayout = false) {
+    for(const id of folders)if(!state.nodes.some(n=>n.id===id))folders.delete(id);
+    $('views').hidden=!state.nodes.length;
+    if(!state.nodes.length)mode='all';
+    document.querySelector('.workspace').classList.toggle('has-data',!!state.nodes.length);
     renderTypeFilters();
     $("nodeCount").textContent = state.nodes.length;
     $("edgeCount").textContent = state.edges.length;
@@ -460,6 +619,9 @@
   function applyFilters() {
     if (!cy) return;
     const q = normalize($("searchInput").value.trim());
+    const allowed=scope();
+    $('folders').textContent=folders.size?folders.size+' dossier(s)':'Choisir les dossiers';
+    document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===mode)));
     const byId=new Map(state.nodes.map(n=>[n.id,n]));
     cy.batch(() => {
       cy.nodes().forEach(el => {
@@ -467,8 +629,8 @@
         const haystack = normalize([
           n?.title, n?.summary, n?.reference, n?.notes, ...(n?.tags || [])
         ].filter(Boolean).join(" "));
-        const hidden = !n || !activeTypes.has(n.type) || (q && !haystack.includes(q));
-        el.toggleClass("filtered", hidden);
+        const hidden = !n || (mode==="article"&&!isArticle(n)) || (mode!=="all"&&n.type!==mode) || (allowed&&!allowed.has(n.id)) || !activeTypes.has(n.type) || (q && !haystack.includes(q));
+        el.toggleClass("filtered", Boolean(hidden));
       });
       cy.edges().forEach(edge => {
         const hidden = edge.source().hasClass("filtered") || edge.target().hasClass("filtered");
@@ -484,7 +646,7 @@
       return;
     }
     const count = cy.nodes().filter(n => !n.hasClass("filtered")).length;
-    $("visibleCount").textContent = `${count} nœud${count > 1 ? "s" : ""} visible${count > 1 ? "s" : ""}`;
+    $("visibleCount").textContent=count?count+" nœud(s) · "+cy.edges().not('.filtered').length+" lien(s)":"Aucun résultat · ↺ réinitialise la vue";
   }
 
   function newNode() {
@@ -493,7 +655,7 @@
     $("inspectorMode").textContent = "Nouveau nœud";
     $("inspectorTitle").textContent = "Créer";
     $("nodeForm").reset();
-    $("nodeType").value = "concept";
+    $("nodeType").value = mode==="all"?"concept":mode;
     $("nodeStatus").value = "established";
     $("deleteNodeBtn").classList.add("hidden");
     $("connectionsPanel").classList.add("hidden");
@@ -547,6 +709,8 @@
     if (editingNewNode) {
       const id = uid("node");
       state.nodes.push({ id, ...data });
+      if(folders.size||!activeTypes.has(data.type)||(mode!=='all'&&mode!==data.type))resetView();
+      $('searchInput').value='';
       selectedNodeId = id;
       editingNewNode = false;
       saveState("Nœud créé");
@@ -578,7 +742,11 @@
   }
 
   function renderConnections(id) {
-    const related = state.edges.filter(e => e.source === id || e.target === id);
+    const node=state.nodes.find(n=>n.id===id);
+    $('checkRefs').hidden=node?.type!=='article'||!doiOf(node);
+    $('focusPaper').hidden=node?.type!=='article';
+    const related = state.edges.filter(e => e.source === id || e.target === id)
+      .sort((a,b)=>Number(b.relation==='crossref')-Number(a.relation==='crossref'));
     if (!related.length) {
       $("connectionsList").innerHTML = '<p class="save-state">Aucune relation pour ce nœud.</p>';
       return;
@@ -587,7 +755,7 @@
       const outgoing = e.source === id;
       const otherId = outgoing ? e.target : e.source;
       const other = state.nodes.find(n => n.id === otherId);
-      return `<div class="connection-item"><strong>${escapeHtml(other?.title || "Nœud inconnu")}</strong><span>${outgoing ? "→" : "←"} ${escapeHtml(e.label || e.relation || "lié à")}</span></div>`;
+      return `<button type="button" class="connection-item" data-open="${escapeHtml(otherId)}"><strong>${escapeHtml(other?.title || "Nœud inconnu")}</strong><span>${["zrelated","similar"].includes(e.relation)?"↔":outgoing ? "→" : "←"} ${escapeHtml(e.label || e.relation || "lié à")}</span>${e.why?"<span>"+escapeHtml(e.why)+"</span>":""}</button>`;
     }).join("");
   }
 
@@ -626,18 +794,24 @@
   }
 
   function runLayout() {
-    if (!cy || !cy.nodes(":visible").length) return;
-    if(state.nodes.length>120){
+    if (!cy || !cy.nodes().not('.filtered').length) return;
+    cy.resize();
+    const visible=cy.elements().not('.filtered');
+    if(mode==='collection'){
+      visible.layout({name:'breadthfirst',directed:false,roots:visible.nodes().filter(n=>!n.outgoers('edge').not('.filtered').length),padding:35,spacingFactor:1.15,fit:false}).run();
+      cy.fit(visible,48);return;
+    }
+    if(visible.nodes().length>120){
       // Arrange papers around their first collection, keeping all memberships as edges.
       const parents=new Map();
       for(const e of state.edges)if(e.relation==='zmember'&&!parents.has(e.source))parents.set(e.source,e.target);
       const groups=new Map();
-      cy.nodes().forEach(n=>{
+      visible.nodes().forEach(n=>{
         const k=parents.get(n.id()) || (n.data('type')==='collection'?n.id():'manual');
         if(!groups.has(k))groups.set(k,[]);
         groups.get(k).push(n);
       });
-      const limit=Math.sqrt(state.nodes.length)*235;
+      const limit=Math.sqrt(visible.nodes().length)*235;
       let x=0,y=0,height=0;
       cy.batch(()=>{
         for(const group of groups.values()){
@@ -648,18 +822,19 @@
           x+=width;height=Math.max(height,Math.ceil(group.length/cols)*155+90);
         }
       });
-      cy.fit(cy.elements(':visible'),35);return;
+      cy.fit(cy.elements().not('.filtered'),35);return;
     }
-    cy.layout({
+    visible.layout({
       name: "cose",
-      animate: true,
+      animate: false,
       animationDuration: 480,
-      fit: true,
-      padding: 70,
+      fit: false,
+      padding: 35,
       nodeRepulsion: 450000,
       idealEdgeLength: 130,
       randomize: true
     }).run();
+    cy.fit(visible,48);
   }
 
   function exportProject() {
@@ -686,6 +861,7 @@
         nodes: parsed.nodes,
         edges: parsed.edges
       };
+      resetView();
       $("projectName").value = state.project.name || "Projet importé";
       saveState("Projet importé");
       closeInspector();
@@ -698,7 +874,7 @@
 
   function loadDemo() {
     if (state.nodes.length && !confirm("Remplacer le projet actuel par l’exemple Cognexus ?")) return;
-    state = demoState();
+    resetView();state = demoState();
     $("projectName").value = state.project.name;
     saveState();
     closeInspector();
@@ -707,15 +883,7 @@
   }
 
   function clearProject() {
-    if (!state.nodes.length) return;
-    if (!confirm("Vider tous les nœuds et relations de ce projet ?")) return;
-    const name = state.project.name;
-    state = freshState();
-    state.project.name = name;
-    saveState();
-    closeInspector();
-    refreshAll(false);
-    toast("Projet vidé.");
+    $('resetDialog').showModal();
   }
 
   function toggleTheme() {
@@ -727,7 +895,7 @@
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name=theme-color]').content=theme==='dark'?'#171629':'#f6f5fc';
-    if (cy) cy.style(graphStyle());
+    if (cy) {cy.style(graphStyle());applyFilters()}
   }
 
   async function installApp() {
