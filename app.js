@@ -5,13 +5,13 @@
   const THEME_KEY = "cognexus.theme";
 
   const TYPES = {
-    collection: { label: "Collection", color: "#ac5145", shape: "round-rectangle" },
-    concept:    { label: "Concept", color: "#4f7c67", shape: "ellipse" },
-    article:    { label: "Article", color: "#61799b", shape: "round-rectangle" },
-    hypothesis: { label: "Hypothèse", color: "#9b6f45", shape: "diamond" },
-    experiment: { label: "Expérience", color: "#7a689c", shape: "hexagon" },
-    result:     { label: "Résultat", color: "#9a5656", shape: "round-rectangle" },
-    section:    { label: "Section", color: "#657078", shape: "rectangle" }
+    collection: { label: "Collection", color: "#eb705c", shape: "round-rectangle" },
+    concept:    { label: "Concept", color: "#8063ed", shape: "ellipse" },
+    article:    { label: "Article", color: "#3785dc", shape: "round-rectangle" },
+    hypothesis: { label: "Hypothèse", color: "#d8932d", shape: "diamond" },
+    experiment: { label: "Expérience", color: "#0da999", shape: "hexagon" },
+    result:     { label: "Résultat", color: "#cf519e", shape: "round-rectangle" },
+    section:    { label: "Section", color: "#7880a6", shape: "rectangle" }
   };
 
   const STATUS_LABELS = {
@@ -174,7 +174,7 @@
         selector: "edge",
         style: {
           "width": 1.5,
-          "line-color": getComputedStyle(document.documentElement).getPropertyValue("--line").trim(),
+          "line-color": getComputedStyle(document.documentElement).getPropertyValue("--edge").trim(),
           "target-arrow-color": getComputedStyle(document.documentElement).getPropertyValue("--muted").trim(),
           "target-arrow-shape": "triangle",
           "curve-style": "bezier",
@@ -201,7 +201,7 @@
     const counts = Object.fromEntries(Object.keys(TYPES).map(k => [k, 0]));
     state.nodes.forEach(n => { if (counts[n.type] !== undefined) counts[n.type]++; });
     $("typeFilters").innerHTML = Object.entries(TYPES).map(([type, meta]) => `
-      <button class="type-filter ${activeTypes.has(type) ? "" : "inactive"}" type="button" data-type="${type}">
+      <button class="type-filter ${activeTypes.has(type) ? "" : "inactive"}" type="button" aria-pressed="${activeTypes.has(type)}" data-type="${type}">
         <span class="type-filter-left"><span class="type-dot" style="background:${meta.color}"></span>${meta.label}</span>
         <span class="type-count">${counts[type]}</span>
       </button>`).join("");
@@ -210,6 +210,7 @@
         const type = btn.dataset.type;
         activeTypes.has(type) ? activeTypes.delete(type) : activeTypes.add(type);
         renderTypeFilters();
+        $("typeFilters").querySelector('[data-type="'+type+'"]').focus({preventScroll:true});
         applyFilters();
       });
     });
@@ -286,9 +287,7 @@
 
   function setupZotero(){
     const btn=document.createElement('button');
-    const responsive=document.createElement("style");
-    responsive.textContent="@media(max-width:600px){.topbar .brand{display:none}.topbar{grid-template-columns:minmax(0,1fr) auto}.topbar-actions{gap:4px}.topbar-actions .button{padding:7px}.search input{min-width:0}}";
-    document.head.append(responsive);
+    btn.id="zoteroBtn";
     btn.className='button primary';btn.textContent='Zotero';btn.type='button';
     $('themeBtn').before(btn);
     const dialog=document.createElement('dialog');
@@ -342,8 +341,43 @@
     };
   }
 
+  function setupNavigation(){
+    const drawer=$('drawer'), menu=$('menuBtn'), sidebar=document.querySelector('.sidebar');
+    const actions=document.querySelector('.topbar-actions'), header=document.querySelector('.topbar');
+    const compact=matchMedia('(max-width: 980px)');
+    const files=[$('installBtn'),$('exportBtn'),document.querySelector('.file-button')];
+    const trigger=id=>()=>$(id).click();
+    $('centerGraph').onclick=trigger('fitBtn');
+    $('tryDemo').onclick=trigger('demoBtn');
+    menu.onclick=()=>{drawer.showModal();menu.setAttribute('aria-expanded','true');drawer.scrollTop=0};
+    drawer.onclose=()=>menu.setAttribute('aria-expanded','false');
+    $('hideMenu').onclick=()=>drawer.close();
+    drawer.onclick=e=>{
+      if(e.target===drawer && e.clientX>drawer.getBoundingClientRect().right)drawer.close();
+    };
+    drawer.addEventListener('click',e=>{
+      if(e.target.closest('#newEdgeBtn,#fitBtn,#layoutBtn,#demoBtn,#clearBtn,#exportBtn,#installBtn'))drawer.close();
+    },true);
+    $('importInput').addEventListener('change',()=>drawer.close());
+    function arrange(){
+      if(drawer.open)drawer.close();
+      if(compact.matches){
+        drawer.append(sidebar);
+        $('fileTools').append(...files);
+        $('centerGraph').before($('zoteroBtn'),$('newNodeBtn'));
+      }else{
+        header.after(sidebar);
+        actions.append(files[0],$('zoteroBtn'),$('themeBtn'),...files.slice(1),$('newNodeBtn'));
+      }
+      requestAnimationFrame(()=>cy?.resize());
+    }
+    compact.addEventListener('change',arrange);
+    arrange();
+  }
+
   function bindUI() {
     setupZotero();
+    setupNavigation();
     $("newNodeBtn").addEventListener("click", newNode);
     $("emptyAddBtn").addEventListener("click", newNode);
     $("closeInspectorBtn").addEventListener("click", closeInspector);
@@ -463,6 +497,7 @@
     $("nodeStatus").value = "established";
     $("deleteNodeBtn").classList.add("hidden");
     $("connectionsPanel").classList.add("hidden");
+    $("inspector").scrollTop=0;
     $("inspector").classList.add("open");
     setTimeout(() => $("nodeTitle").focus(), 60);
   }
@@ -485,6 +520,7 @@
     $("deleteNodeBtn").classList.remove("hidden");
     $("connectionsPanel").classList.remove("hidden");
     renderConnections(n.id);
+    $("inspector").scrollTop=0;
     $("inspector").classList.add("open");
   }
 
@@ -690,6 +726,7 @@
 
   function applyTheme(theme) {
     document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name=theme-color]').content=theme==='dark'?'#171629':'#f6f5fc';
     if (cy) cy.style(graphStyle());
   }
 
@@ -726,3 +763,4 @@
     init();
   }
 })();
+
