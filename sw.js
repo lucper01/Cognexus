@@ -1,4 +1,4 @@
-const CACHE = "cognexus-v1";
+const CACHE = "cognexus-v2";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",
@@ -16,13 +16,13 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => key.startsWith("cognexus-") && key !== CACHE).map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener("fetch", event => {
-  if (event.request.method !== "GET") return;
+  if (event.request.method !== "GET" || event.request.headers.has("Zotero-API-Key") || new URL(event.request.url).hostname === "api.zotero.org" || event.request.cache === "no-store") return;
   event.respondWith(
     caches.match(event.request).then(cached => {
       const network = fetch(event.request)
@@ -37,4 +37,7 @@ self.addEventListener("fetch", event => {
       return cached || network;
     })
   );
+});
+self.addEventListener('message', event=>{
+  if(event.data==='zotero-cache-policy')event.ports[0]?.postMessage('bypass');
 });
