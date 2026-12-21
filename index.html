@@ -85,8 +85,8 @@
     <nav id="dock" class="mobile" aria-label="Actions du graphe"><button id="centerGraph"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span>Centrer</span></button></nav>
     <main class="workspace">
             <div id="views" hidden>
-        <div class="switcher"><button data-view="all">Tout</button><button data-view="article">Articles</button><button data-view="collection">Dossiers</button></div>
-        <button id="folders">Sélectionner les dossiers</button>
+        <div class="switcher"><button data-view="global" title="Tous les articles, sans filtre de dossier">Globale</button><button data-view="all">Projet</button><button data-view="article">Articles</button><button data-view="collection">Dossiers</button></div>
+        <button id="folders" aria-label="Choisir les dossiers" title="Choisir les dossiers"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h7l2 3h9v12H3Z"/><path d="M3 11h18"/></svg><span id="folderLabel">Choisir les dossiers</span></button>
         <button id="restore" title="Réinitialiser la vue" aria-label="Réinitialiser la vue">↺</button>
       </div>
 <div class="graph-toolbar" aria-label="Outils du graphe">
@@ -239,3 +239,4 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
+
