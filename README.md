@@ -1,77 +1,50 @@
-# Cognexus
+# Cognexus 3.1
 
-Cognexus est une application web de graphe de connaissances destinée à structurer un projet de recherche.
+Cognexus cartographie les articles d’une bibliothèque Zotero, explique leurs relations et permet de préparer des manuscrits. L’application fonctionne dans le navigateur, sans serveur applicatif à configurer.
 
-Elle permet de relier visuellement des concepts, articles, hypothèses, expériences, résultats et sections de manuscrit dans un même espace interactif.
+## Première carte
 
-## Fonctionnalités
+1. Ouvrir **Zotero**, puis créer une clé personnelle autorisant la lecture de la bibliothèque.
+2. Coller la clé et choisir les sources à interroger. Crossref reçoit les DOI si la vérification est cochée. La seconde option autorise le recours à Semantic Scholar et OpenCitations quand Crossref ne renvoie aucune référence.
+3. Sélectionner **Générer mon univers scientifique**. Les articles non classés apparaissent sur la carte globale. Les dossiers, pièces jointes et notes restent distincts des articles.
+4. Dans **Filtres**, choisir des dossiers, leurs sous-dossiers, une période, une méthode, une communauté ou un statut de lecture. **Tout voir** rétablit la carte globale.
 
-- création et édition de nœuds de connaissances ;
-- relations typées entre les nœuds ;
-- recherche plein texte et filtres par type ;
-- fiches détaillées avec résumé, statut, tags, référence, lien et notes ;
-- visualisation interactive du graphe ;
-- sauvegarde automatique dans le navigateur ;
-- import et export de projets au format JSON ;
-- mode clair et sombre ;
-- installation en PWA ;
-- fonctionnement compatible avec GitHub Pages.
+Un projet vide affiche une démo en lecture seule de 72 notices issues de [SenseAtlas](https://github.com/lucper01/SenseAtlas), dont 54 avec des références DOI récupérées auprès de Crossref. Ces notices restent séparées du projet. Après réinitialisation, la démo réapparaît.
 
-## Stockage
+## Explorer et interpréter
 
-La version actuelle stocke les données localement dans le navigateur. L’export JSON permet de sauvegarder ou transférer un projet vers un autre appareil.
+- **Galaxie** affiche le corpus. Un clic sur un article donne accès aux références disponibles et au détail des scores. Le zoom, le déplacement tactile et la minicarte permettent de naviguer.
+- **Autour d’un article** affiche son voisinage immédiat. **Communautés** sépare les groupes détectés par Louvain et affiche leurs termes les plus caractéristiques.
+- **Chronologie** classe les publications par année. **Citations** suit les liens directs sur trois niveaux dans les deux sens. La flèche va de l’article citant vers l’article cité.
+- **Auteurs** montre les collaborations. Les liens de coauteurs sont omis pour les équipes de plus de 50 auteurs. **Matrice** affiche jusqu’à 35 articles fortement connectés. **Dossiers** montre l’arborescence et les effectifs directement classés.
+- **Indicateurs** présente la couverture bibliographique, les citations locales, les années, les auteurs, les revues, les méthodes repérées, les doublons potentiels et les champs manquants.
+- **Découvrir** classe les DOI externes par fréquence et nombre de communautés. Une recherche explicite peut interroger Crossref, OpenAlex, Semantic Scholar, OpenCitations ou PubMed selon la requête. En mode Auto, aucune clé facultative de fournisseur n’est transmise. Les quotas, le navigateur et la couverture des bases peuvent limiter les résultats. Un ajout direct à Zotero nécessite une confirmation et une clé autorisant l’écriture.
 
-## Déploiement
+Les poids sont modifiables dans **Réglages**. Le score additionne les contributions pondérées des citations, des références communes, des co-citations, des auteurs, des mots-clés, des méthodes, du texte, des liens explicites et éventuellement de SPECTER. Les recouvrements sont normalisés par la moyenne géométrique des tailles des ensembles. La proximité temporelle peut renforcer un lien existant. Les textes sont comparés par cosinus TF-IDF sur un ensemble de candidats présélectionnés. Les liens les mieux classés pour chaque article sont conservés, ainsi que les citations et relations explicites activées.
 
-Le site est entièrement statique et peut être publié directement avec GitHub Pages depuis la branche `main`.
+La distance graphique est indicative. Les communautés dépendent des paramètres et des informations disponibles. Les citations, le partage de références et la proximité de vocabulaire ont des significations distinctes. Une bibliographie absente peut résulter de données indisponibles.
 
+## Lecture et rédaction
 
-## Générer un graphe Zotero
+La fiche conserve le résumé d’origine, les extraits détectés par expressions régulières et les commentaires personnels. Vérifier les extraits dans le texte intégral. La traduction locale dépend de la prise en charge de Translator par le navigateur. Les notes et annotations Zotero peuvent être chargées à la demande puis enregistrées sur la fiche.
 
-Ouvrir Cognexus, choisir **Zotero**, coller une [clé personnelle de lecture](https://www.zotero.org/settings/keys/new) et cliquer sur **Générer le graphe**. La lecture de la bibliothèque personnelle suffit. Les droits d’écriture et d’accès aux fichiers ne sont pas nécessaires.
+Les espaces TWIXAV + TWIXOLF, SOFT et VIBEX + VIBOLF sont proposés au départ. Créer d’autres espaces, associer des arguments à des articles, indiquer leur rôle et modifier l’ordre des paragraphes. Pour Quarto, télécharger **Quarto** et **CSL JSON** dans le même répertoire en conservant les noms proposés. **Zotero RIS** permet de transférer les notices. Vérifier les métadonnées avant publication.
 
-Cognexus demande à Zotero l’identifiant du compte, puis lit les collections et références par pages de 100. Les relations représentent le classement et les liens « Connexe » saisis dans Zotero. Les collections de groupe, notes, PDF et citations extraites des textes sont exclus. Les résumés sont limités à 480 caractères.
+Le menu **•••** donne accès à l’éditeur avancé, aux sauvegardes JSON et à la réinitialisation. L’éditeur historique et certains dialogues restent en français. Les cartes sont exportables en SVG et PNG. Le PDF utilise l’impression du navigateur.
 
-Un nouvel import ajoute les références et relations manquantes. Les modifications locales sont conservées. Les suppressions et corrections effectuées dans Zotero ne sont pas répercutées automatiquement. Les métadonnées sont sauvegardées dans le navigateur et incluses dans les exports JSON. La clé reste en mémoire pendant la requête et est exclue du cache et des exports.
+## Similarité sémantique facultative
 
+Exporter le projet JSON. Avec Python 3.12 dans un environnement dédié, exécuter les commandes suivantes.
 
-## Explorer le graphe
+```sh
+python -m pip install torch "transformers>=4.57,<5" safetensors
+python specter.py projet.cognexus.json
+```
 
-- **Articles** affiche les articles, prépublications et communications, sans les dossiers. Les anciennes fiches sans type Zotero restent visibles. Réimporter la bibliothèque pour préciser leur type.
-- **Dossiers** affiche la hiérarchie des collections.
-- **Projet** réunit le graphe complet et les autres documents.
-- **Choisir les dossiers** permet une sélection multiple. Les documents communs à plusieurs dossiers apparaissent une fois. Décocher « Inclure les sous-dossiers » pour limiter la sélection aux dossiers cochés. « Tout inclure » inclut aussi les documents non classés.
-- **↺** rétablit la vue complète. Le menu permet de réinitialiser le projet local après confirmation et propose une sauvegarde JSON.
+Le premier lancement télécharge les poids SPECTER depuis Hugging Face. Le calcul utilise les titres et résumés en local et conserve jusqu’à douze voisins par document avant réunion des paires. Importer specter-links.json dans **Réglages**. Réexécuter le calcul après une modification du corpus.
 
-Les liens « Connexe » de Zotero sont affichés en vert. Les pointillés indiquent des proximités calculées parmi les articles importés à partir des noms et prénoms d’auteurs identiques, des tags ou d’au moins deux mots de titre communs. Les termes partagés par plus de 45 notices sont ignorés et chaque article reçoit au plus trois liens calculés. Ces rapprochements peuvent être ambigus.
+## Stockage et vérifications
 
-Depuis une fiche avec DOI, **Vérifier les citations Crossref** recherche, après confirmation, les DOI des références déclarées pour cet article et les rapproche des notices du projet. Les flèches orange vont de la publication citante vers la publication citée. Une bibliographie incomplète ou sans DOI peut laisser des citations absentes du graphe. La clé Zotero ne quitte jamais les requêtes vers Zotero.
+Les projets restent dans le stockage local du navigateur ou dans IndexedDB. Une importation Zotero fusionne les notices par identifiant et conserve les données locales. Les suppressions distantes ne sont pas propagées. Les clés ne sont pas enregistrées dans le projet. Un export peut contenir des notes privées et des résumés. Conserver une sauvegarde JSON avant de vider le stockage ou de changer d’appareil.
 
-
-## Carte des articles
-
-Ouvrir **Carte des articles** depuis le graphe ou **Carte autour de cet article** depuis une fiche. La sélection des dossiers s’applique à la carte. Choisir un centre par titre, auteur ou DOI, puis toucher un voisin pour afficher ses liens avec le centre. Le recentrage et le retour arrière permettent de parcourir le réseau. La carte ne modifie pas le graphe enregistré.
-
-La carte retient jusqu’à 20 voisins. Le diamètre représente les citations reçues dans la sélection et la couleur indique l’année de publication. Les relations bibliographiques sont en trait plein, les liens enregistrés en pointillés courts et les proximités de métadonnées en tirets. Le filtre **Citations et bibliographies** exclut les liens uniquement thématiques ou déclarés comme connexes.
-
-Le classement local combine références partagées (couplage bibliographique), articles citant les deux publications (co-citation), citations directes, relations enregistrées et correspondances de noms d’auteurs, tags et mots des titres. Les recouvrements sont normalisés par la moyenne géométrique des tailles des ensembles. Les distances sont illustratives.
-
-Les vérifications Crossref conservent désormais les DOI cités, y compris ceux absents du projet. Pour enrichir une ancienne fiche, relancer la vérification depuis la fiche. Ces listes sont incluses dans les exports JSON. L’absence de lien peut simplement refléter une couverture bibliographique incomplète.
-
-
-## Relier toute la bibliothèque
-
-Le bouton analyse en une fois tous les articles déjà importés dans Cognexus, indépendamment de la sélection de dossiers et de la recherche. Il ouvre la vue Articles sans choisir de centre. La carte centrée reste accessible séparément.
-
-Par défaut, le bouton transmet les DOI des publications à Crossref, un à un, sans clé Zotero. Décocher cette option limite le calcul aux données disponibles localement. Seuls les articles importés apparaissent comme nœuds. Les références externes identifiées par DOI peuvent néanmoins établir un couplage bibliographique entre deux articles de la bibliothèque.
-
-Le calcul conserve les liens manuels et Zotero et ajoute les citations directes identifiables. Pour limiter la densité, chaque article propose ses cinq meilleurs rapprochements supplémentaires, puis les propositions sont réunies et dédoublonnées. Les liens indirects utilisent les bibliographies communes, les co-citations locales et les métadonnées. Les termes ou tags très fréquents sont écartés pour la recherche de candidats. Une absence de lien peut résulter de données manquantes.
-
-Le bouton Bilan détaille la dernière analyse. La lecture peut être arrêtée pour afficher une carte partielle, puis relancée. Le cache IndexedDB conserve localement les résultats Crossref des vérifications groupées, réutilisés pendant 30 jours pour les bibliographies avec DOI et un jour pour les résultats vides. Les requêtes échouées sont réessayées au prochain lancement. Réinitialiser le projet efface aussi ce cache. Le JSON exporté contient les liens générés mais pas le cache séparé.
-
-
-## Vue Globale
-
-Cette vue rassemble tous les articles déjà importés dans Cognexus, y compris ceux sans dossier. Un même élément Zotero classé dans plusieurs collections apparaît une seule fois. Les dossiers, concepts et autres types de nœuds restent hors de cette carte. La recherche met les correspondances en évidence sans retirer les autres articles.
-
-La vue Globale se lance après un import d’articles ou une analyse de la bibliothèque. Son ouverture ne déclenche aucune requête réseau. Les vues Articles et Dossiers retrouvent la sélection de dossiers de la session. Projet permet également de retrouver les autres types de nœuds. Le bouton Relier toute la bibliothèque reste disponible pour enrichir les relations.
+Pour le développement local, lancer `python -m http.server 8000` à la racine puis ouvrir [Cognexus en local](http://localhost:8000). Les tests du moteur se lancent avec `node --test analysis.test.js`.
