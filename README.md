@@ -46,3 +46,14 @@ Un nouvel import ajoute les références et relations manquantes. Les modificati
 Les liens « Connexe » de Zotero sont affichés en vert. Les pointillés indiquent des proximités calculées parmi les articles importés à partir des noms et prénoms d’auteurs identiques, des tags ou d’au moins deux mots de titre communs. Les termes partagés par plus de 45 notices sont ignorés et chaque article reçoit au plus trois liens calculés. Ces rapprochements peuvent être ambigus.
 
 Depuis une fiche avec DOI, **Vérifier les citations Crossref** recherche, après confirmation, les DOI des références déclarées pour cet article et les rapproche des notices du projet. Les flèches orange vont de la publication citante vers la publication citée. Une bibliographie incomplète ou sans DOI peut laisser des citations absentes du graphe. La clé Zotero ne quitte jamais les requêtes vers Zotero.
+
+
+## Carte des articles
+
+Ouvrir **Carte des articles** depuis le graphe ou **Carte autour de cet article** depuis une fiche. La sélection des dossiers s’applique à la carte. Choisir un centre par titre, auteur ou DOI, puis toucher un voisin pour afficher ses liens avec le centre. Le recentrage et le retour arrière permettent de parcourir le réseau. La carte ne modifie pas le graphe enregistré.
+
+La carte retient jusqu’à 20 voisins. Le diamètre représente les citations reçues dans la sélection et la couleur indique l’année de publication. Les relations bibliographiques sont en trait plein, les liens enregistrés en pointillés courts et les proximités de métadonnées en tirets. Le filtre **Citations et bibliographies** exclut les liens uniquement thématiques ou déclarés comme connexes.
+
+Le classement local combine références partagées (couplage bibliographique), articles citant les deux publications (co-citation), citations directes, relations enregistrées et correspondances de noms d’auteurs, tags et mots des titres. Les recouvrements sont normalisés par la moyenne géométrique des tailles des ensembles. Les distances sont illustratives.
+
+Les vérifications Crossref conservent désormais les DOI cités, y compris ceux absents du projet. Pour enrichir une ancienne fiche, relancer la vérification depuis la fiche. Ces listes sont incluses dans les exports JSON. L’absence de lien peut simplement refléter une couverture bibliographique incomplète.
