@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#10201a">
+  <meta name="theme-color" content="#f6f5fc">
   <meta name="description" content="Cognexus — graphe de connaissances pour structurer un projet de recherche.">
   <title>Cognexus</title>
   <link rel="manifest" href="./manifest.webmanifest">
@@ -15,25 +15,25 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">C</div>
+      <button id="menuBtn" class="icon-button mobile" aria-label="Menu" aria-controls="drawer" aria-expanded="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h13M3 18h18"/></svg></button><div class="brand">
+        <img class="brand-mark" alt="" src="./icon.svg">
         <div>
           <h1>Cognexus</h1>
-          <p>Research Knowledge Graph</p>
+          <p>Graphe de connaissances</p>
         </div>
       </div>
 
       <div class="topbar-center">
         <label class="search">
-          <span aria-hidden="true">⌕</span>
-          <input id="searchInput" type="search" placeholder="Rechercher un nœud, un tag, une note…" autocomplete="off">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6"/></svg>
+          <input id="searchInput" type="search" aria-label="Rechercher" placeholder="Rechercher un nœud, un tag, une note…" autocomplete="off">
           <kbd>Ctrl K</kbd>
         </label>
       </div>
 
       <div class="topbar-actions">
         <button id="installBtn" class="button ghost hidden" type="button">Installer</button>
-        <button id="themeBtn" class="icon-button" type="button" aria-label="Changer de thème">◐</button>
+        <button id="themeBtn" class="icon-button" type="button" aria-label="Changer de thème"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg></button>
         <button id="exportBtn" class="button ghost" type="button">Exporter</button>
         <label class="button ghost file-button">
           Importer
@@ -81,6 +81,8 @@
       </section>
     </aside>
 
+    <dialog id="drawer" aria-label="Menu du projet"><div class="drawer-head"><strong>Mon espace</strong><button class="icon-button" id="hideMenu" aria-label="Fermer le menu">×</button></div><div id="fileTools"></div></dialog>
+    <nav id="dock" class="mobile" aria-label="Actions du graphe"><button id="centerGraph"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span>Centrer</span></button></nav>
     <main class="workspace">
       <div class="graph-toolbar" aria-label="Outils du graphe">
         <span id="visibleCount" class="graph-status">0 nœud visible</span>
@@ -89,10 +91,10 @@
       <div id="cy" class="graph" aria-label="Graphe de connaissances interactif"></div>
 
       <div id="emptyState" class="empty-state">
-        <div class="empty-icon">◎</div>
-        <h2>Construisez votre réseau de connaissances</h2>
-        <p>Ajoutez un premier concept, article, hypothèse, expérience, résultat ou section de manuscrit.</p>
-        <button id="emptyAddBtn" class="button primary" type="button">Créer le premier nœud</button>
+        <svg class="orbit" viewBox="0 0 300 160" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-opacity=".22"><ellipse cx="150" cy="80" rx="126" ry="46" transform="rotate(-20 150 80)"/><ellipse cx="150" cy="80" rx="126" ry="46" transform="rotate(20 150 80)"/><circle cx="150" cy="80" r="70" stroke-dasharray="3 5"/></g><path d="M56 42 150 80 218 30 249 108 150 80 98 131 56 42" stroke="currentColor" stroke-width="2" fill="none" opacity=".55"/><circle cx="56" cy="42" r="10" fill="#fb886f"/><circle cx="218" cy="30" r="8" fill="#8973fa"/><circle cx="249" cy="108" r="13" fill="#23b5a5"/><rect x="88" y="121" width="20" height="20" rx="6" fill="#edac42"/><circle cx="150" cy="80" r="33" fill="currentColor" opacity=".14"/><circle cx="150" cy="80" r="23" fill="currentColor"/><circle cx="150" cy="80" r="8" fill="white"/></svg>
+        <h2>Reliez vos idées</h2>
+        <p>Créez un premier nœud ou importez votre bibliothèque Zotero pour explorer les liens entre vos travaux.</p>
+        <button id="emptyAddBtn" class="button primary" type="button">+ Créer un nœud</button><button id="tryDemo" class="text-button">Explorer un exemple</button>
       </div>
     </main>
 
@@ -108,7 +110,7 @@
       <form id="nodeForm" class="inspector-form">
         <label>
           <span>Titre</span>
-          <input id="nodeTitle" type="text" required maxlength="160" placeholder="Nom du nœud">
+          <input id="nodeTitle" type="text" required maxlength="1000" placeholder="Nom du nœud">
         </label>
 
         <div class="form-row">
