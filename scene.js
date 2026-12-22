@@ -159,11 +159,11 @@ window.CXScene = function (host, pick) {
       m.fillStyle = color;
       m.fillRect(4 + (n.x - a) * mz, 4 + (n.y - b) * mz, 2.4, 2.4);
       if (u < -60 || v < -60 || u > w + 60 || v > h + 60) return;
-      if (focus === i || i === selected || n.hit) {
+      if (focus === i || i === selected || n.hit || n.fresh) {
         ctx.beginPath();
         ctx.arc(u, v, r + 4, 0, 7);
         ctx.lineWidth = 2;
-        ctx.strokeStyle = n.hit ? "#f5bb60" : ink;
+        ctx.strokeStyle = n.hit || n.fresh ? "#f5bb60" : ink;
         ctx.stroke();
       }
       if (buffer) {
