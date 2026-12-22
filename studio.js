@@ -5,7 +5,7 @@ window.CXStudio = function (B) {
     back = document.createElement("button");
   root.id = "cx";
   back.id = "cxBack";
-  back.textContent = "✦ Cognexus 3.1";
+  back.textContent = "✦ Cognexus 3.2";
   document.body.append(root, back);
   let en = localStorage.cxLanguage === "en",
     view = 0,
@@ -137,7 +137,7 @@ window.CXStudio = function (B) {
     document.body.classList.add("cx-active");
     document.documentElement.lang = en ? "en" : "fr";
     root.className = prefs.dark ? "" : "light";
-    root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>3.1</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un article, un auteur, un DOI…", "Search papers, authors, DOI…")}">${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
+    root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>3.2</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un article, un auteur, un DOI…", "Search papers, authors, DOI…")}">${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
  <div id="cxBody"><div id="cxNav"><small>${t("EXPLORER", "EXPLORE")}</small>${join(names().map((s, i) => button("view", `<b>${["✧", "◎", "⠿", "↦", "⤷", "♧", "▦", "▱"][i]}</b>${s}`, i)))}
  <small>${t("RECHERCHE", "RESEARCH")}</small>${button("discover", "✴　" + t("Découvrir", "Discover"))}${button("stats", "▥　" + t("Indicateurs", "Analytics"))}${button("spaces", "▤　" + t("Manuscrits", "Manuscripts"))}${button("settings", "☷　" + t("Réglages", "Settings"))}</div>
  <div id="cxMain"><div id="cxTitle"></div><div id="cxHost"></div><div id="cxMatrix" hidden></div><div id="cxFoot">${button("minus", "−")}${button("fit", "⊙")}${button("plus", "＋")}${button("full", "⛶")}${button("export", "↓ " + t("Exporter", "Export"))}</div><div id="cxLegend"></div><div id="cxPanel" hidden></div></div></div><dialog id="cxDialog"></dialog><input hidden type="file" id="cxVec" accept=".json">`;
@@ -220,6 +220,7 @@ window.CXStudio = function (B) {
     await B.cache().catch(() => {});
     if (g !== generation) return;
     demo = !state().nodes.length;
+    if (!B.scope()) scoped = false;
     papers = demo ? CXExamples : state().nodes.filter(B.isArticle);
     const nodes = papers.map((n) => {
       const doi = B.doiOf(n).replace(
@@ -402,6 +403,7 @@ window.CXStudio = function (B) {
           if (map.has(e.a) && map.has(e.b))
             edges.push({ a: map.get(e.a), b: map.get(e.b), e });
       const groups = new Map();
+      const fresh = new Set(project().zSync?.added || []);
       points = ids.map((i, j) => {
         const r = rows[i],
           k = r.cluster;
@@ -409,6 +411,7 @@ window.CXStudio = function (B) {
         groups.get(k).push(j);
         return {
           i,
+          fresh: fresh.has(r.id),
           title: papers[i].title,
           label: short(i),
           search: search(i),
@@ -528,9 +531,10 @@ window.CXStudio = function (B) {
         special ? -1 : ids.indexOf(focus),
       );
     $("cxLegend").innerHTML = points.length ? legend : "";
+    B.syncStatus?.();
     const filtered = scoped || Object.keys(filter).length;
     $("cxTitle").innerHTML =
-      `<div><small>${demo ? t("DÉMO · SENSEATLAS", "DEMO · SENSEATLAS") : filtered ? t("SÉLECTION", "SELECTION") : t("BIBLIOTHÈQUE GLOBALE", "GLOBAL LIBRARY")}</small><h2>${names()[view]} ${esc(title)}</h2><span>${points.length} ${view === 5 ? names()[5] : view === 7 ? names()[7] : points.length === 1 ? t("article", "paper") : t("articles", "papers")} · ${edges.length} ${t("liens", "links")}</span></div><div>${filtered ? button("all", t("Tout voir", "Show all")) : ""}${button("filters", t("Filtres", "Filters"))}${view === 7 ? button("folders", t("Sélection", "Select")) : ""}</div>`;
+      `<div><small>${demo ? t("DÉMO · SENSEATLAS", "DEMO · SENSEATLAS") : filtered ? t("SÉLECTION", "SELECTION") : t("BIBLIOTHÈQUE GLOBALE", "GLOBAL LIBRARY")}</small><h2>${names()[view]} ${esc(title)}</h2><span>${points.length} ${view === 5 ? names()[5] : view === 7 ? names()[7] : points.length === 1 ? t("article", "paper") : t("articles", "papers")} · ${edges.length} ${edges.length === 1 ? t("lien", "link") : t("liens", "links")}</span></div><div>${filtered ? button("all", t("Tout voir", "Show all")) : ""}${button("filters", t("Filtres", "Filters"))}${view === 7 ? button("folders", t("Sélection", "Select")) : ""}</div>`;
     if (!points.length)
       $("cxTitle").firstChild.append(
         t(" · Aucune donnée disponible", " · No data available"),
@@ -759,7 +763,7 @@ window.CXStudio = function (B) {
         join(
           m.items.map((x, k) => {
             const i = papers.findIndex((p) => p.id === x.id);
-            return `<section><small>${k + 1} · ${esc(x.section)} · ${roles()[x.role]}</small><p>${esc(x.text)}</p>${i < 0 ? "?" : paperBtn(i)}${button("up", "↑", k)}${button("down", "↓", k)}${button("editarg", t("Modifier", "Edit"), k)}${button("remove", "×", k)}</section>`;
+            return `<section><small>${k + 1} · ${esc(x.section)} · ${roles()[x.role]}</small><p>${esc(x.text)}</p>${i < 0 ? esc(project().zArchive?.find((n) => n.id === x.id)?.title || "?") + " · " + t("Archive", "Archived") : paperBtn(i)}${button("up", "↑", k)}${button("down", "↓", k)}${button("editarg", t("Modifier", "Edit"), k)}${button("remove", "×", k)}</section>`;
           }),
         ),
     );
@@ -774,8 +778,13 @@ window.CXStudio = function (B) {
         spaces().map((x) => x.name),
         space,
       )}</select><select id="cxDoc">${options(
-        papers.map((n) => n.title),
-        i,
+        i < 0
+          ? [
+              t("Référence archivée", "Archived reference"),
+              ...papers.map((n) => n.title),
+            ]
+          : papers.map((n) => n.title),
+        Math.max(0, i),
       )}</select><input id="cxSection" placeholder="Section" value="${esc(x.section || "Introduction")}"><select id="cxRole">${options(roles(), x.role || 0)}</select><textarea id="cxArg" placeholder="Argument">${esc(x.text)}</textarea>${button("saveArg", t("Enregistrer", "Save"), k, "cxHot")}`,
     );
   }
@@ -798,7 +807,11 @@ window.CXStudio = function (B) {
   function write(kind) {
     const m = spaces()[space],
       docs = [...new Set(m.items.map((x) => x.id))]
-        .map((id) => papers.find((n) => n.id === id))
+        .map(
+          (id) =>
+            papers.find((n) => n.id === id) ||
+            project().zArchive?.find((n) => n.id === id),
+        )
         .filter(Boolean);
     if (m.items.some((x) => !docs.some((n) => n.id === x.id)))
       throw Error(
@@ -1115,7 +1128,7 @@ window.CXStudio = function (B) {
   }
   function more() {
     dialog(
-      "Cognexus 3.1",
+      "Cognexus 3.2",
       button("zot", "Zotero") +
         button(
           "bulk",
@@ -1277,9 +1290,8 @@ window.CXStudio = function (B) {
         break;
       case "zot":
         close();
-        scoped = false;
-        filter = {};
-        view = 0;
+        panelOff();
+        $("cxFind").value = "";
         B.launch();
         break;
       case "bulk":
@@ -1407,12 +1419,19 @@ window.CXStudio = function (B) {
         break;
       case "saveArg":
         await changeSpaces((m) => {
+          const original = i >= 0 ? m[space].items[i] : null;
+          const missing = original && !papers.some((n) => n.id === original.id);
+          const which = +$("cxDoc").value;
+          const id =
+            missing && which === 0
+              ? original.id
+              : papers[which - (missing ? 1 : 0)].id;
           if (i >= 0) m[space].items.splice(i, 1);
           const prev = space;
           space = +$("cxDest").value;
           const items = m[space].items;
           items.splice(i >= 0 && space === prev ? i : items.length, 0, {
-            id: papers[+$("cxDoc").value].id,
+            id,
             section: $("cxSection").value,
             role: +$("cxRole").value,
             text: $("cxArg").value,
@@ -1505,6 +1524,16 @@ window.CXStudio = function (B) {
   reload();
   return {
     reload,
+    select(id) {
+      const i = papers.findIndex((n) => n.id === id);
+      if (!ready || i < 0) return;
+      scoped = false;
+      filter = {};
+      view = 0;
+      focus = i;
+      draw();
+      detail(i);
+    },
     selectedFolders() {
       scoped = !!B.scope();
       view = 0;
