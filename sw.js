@@ -1,4 +1,4 @@
-const CACHE = "cognexus-pwa-330";
+const CACHE = "cognexus-pwa-510";
 const CDN =
   "https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js";
 const assets = [
@@ -8,6 +8,9 @@ const assets = [
   "./app.js",
   "./install.js",
   "./sync.js",
+  "./research.css",
+  "./research.js",
+  "./exchange.js",
   "./studio.js",
   "./studio.css",
   "./sample.js",
@@ -84,3 +87,4 @@ self.addEventListener("message", (event) => {
   if (event.data === "zotero-cache-policy")
     event.ports[0]?.postMessage("bypass");
 });
+

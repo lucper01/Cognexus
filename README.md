@@ -1,6 +1,25 @@
-# Cognexus 3.3
+# Cognexus 5.1
 
 Cognexus cartographie les références d’une bibliothèque Zotero ou d’un fichier RIS, explique leurs relations et permet de préparer des manuscrits. L’application fonctionne dans le navigateur, sans serveur applicatif à configurer.
+
+## Réaliser une revue
+
+Ouvrir **EvidenceFlow** et ajouter les références de la vue actuelle, de la bibliothèque ou d’une recherche. Le bouton **＋ PaperDNA** d’une fiche ajoute la référence à la revue active. Le bouton **＋ Revue** ouvre un corpus indépendant. Les données de démonstration sont séparées de la bibliothèque personnelle.
+
+- **EvidenceFlow** conserve les critères, les décisions datées et les motifs. Vérifier les doublons proposés par titre ou DOI. Le flux imprimable dans **Synthèse** compte les notices du corpus après import. Plusieurs articles peuvent décrire une même étude. Ce flux simplifié ne couvre pas toutes les rubriques PRISMA 2020.
+- **PaperDNA** juxtapose les extractions par groupes de huit publications. Inscrire les extraits et pages dans la colonne de droite.
+- **DebateMap** relie deux articles pour une hypothèse avec un type de relation et une justification.
+- **RepliCheck** documente dix critères de transparence. Le compteur indique le nombre de critères renseignés.
+- **TheoryTree** regroupe les références par année, concept ou école. Les citations sont calculées à partir des DOI disponibles. Les filiations sont renseignées par le lecteur.
+- **Synthèse** exporte le corpus ou les inclusions en XLSX, DOCX et CSV. La sauvegarde JSON du projet inclut les textes collés et les revues. Conserver cette sauvegarde avant toute réinitialisation. La synchronisation Zotero concerne les notices. Les décisions restent locales.
+
+Dans EvidenceFlow, **Importer dans la bibliothèque** accepte RIS, BibTeX courant et CSV UTF-8 avec en-têtes title, author, year, doi, abstract. Ce parcours conserve les doublons pour examen. Les macros LaTeX complexes ne sont pas interprétées.
+
+### Assistance facultative
+
+Le mode Standard fonctionne sans modèle. Coller un texte dans la fiche ou utiliser le résumé disponible. Choisir Ollama local ou une URL HTTPS compatible avec Chat Completions, indiquer le modèle puis confirmer chaque envoi. Le serveur doit accepter les requêtes provenant du site. La clé reste temporaire. Utiliser uniquement un serveur de confiance et des textes dont le partage est autorisé. Les propositions doivent être vérifiées et reportées manuellement. Les fichiers PDF joints dans Zotero ne sont pas lus automatiquement.
+
+Les tests de logique s’exécutent avec `node research.test.cjs` sous Node 22 ou supérieur.
 
 ## Installer Cognexus sur mobile ou ordinateur
 
@@ -74,3 +93,4 @@ Le premier lancement télécharge les poids SPECTER depuis Hugging Face. Le calc
 Les projets restent dans le stockage local du navigateur ou dans IndexedDB. Les notices sont rapprochées par identifiant Zotero. Un export JSON inclut les archives locales. Les clés ne sont pas enregistrées dans le projet. Un export peut contenir des notes privées et des résumés. Conserver une sauvegarde JSON avant de vider le stockage ou de changer d’appareil.
 
 Pour le développement local, lancer `python -m http.server 8000` à la racine puis ouvrir [Cognexus en local](http://localhost:8000). Les tests du moteur se lancent avec `node --test analysis.test.js`.
+

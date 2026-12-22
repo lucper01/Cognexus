@@ -5,7 +5,7 @@ window.CXStudio = function (B) {
     back = document.createElement("button");
   root.id = "cx";
   back.id = "cxBack";
-  back.textContent = "✦ Cognexus 3.3";
+  back.textContent = "✦ Cognexus 5.1";
   document.body.append(root, back);
   let en = localStorage.cxLanguage === "en",
     view = 0,
@@ -137,8 +137,9 @@ window.CXStudio = function (B) {
     document.body.classList.add("cx-active");
     document.documentElement.lang = en ? "en" : "fr";
     root.className = prefs.dark ? "" : "light";
-    root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>3.3</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un article, un auteur, un DOI…", "Search papers, authors, DOI…")}">${button("install", "↓ " + t("Installer", "Install"), "", "cxInstall")}${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
- <div id="cxBody"><div id="cxNav"><small>${t("EXPLORER", "EXPLORE")}</small>${join(names().map((s, i) => button("view", `<b>${["✧", "◎", "⠿", "↦", "⤷", "♧", "▦", "▱"][i]}</b>${s}`, i)))}
+    root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>5.1</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un article, un auteur, un DOI…", "Search papers, authors, DOI…")}">${button("install", "↓ " + t("Installer", "Install"), "", "cxInstall")}${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
+ <div id="cxBody"><div id="cxNav"><small>${t("SYNTHÈSE", "SYNTHESIS")}</small>${button("research", "<b>◈</b>EvidenceFlow", 0, "cxResearch")}${button("research","<b>⊞</b>PaperDNA",1)}${button("research","<b>◇</b>DebateMap",2)}${button("research","<b>✓</b>RepliCheck",3)}${button("research","<b>⌘</b>TheoryTree",4)}
+ <small>${t("EXPLORER", "EXPLORE")}</small>${join(names().map((s, i) => button("view", `<b>${["✧", "◎", "⠿", "↦", "⤷", "♧", "▦", "▱"][i]}</b>${s}`, i)))}
  <small>${t("RECHERCHE", "RESEARCH")}</small>${button("discover", "✴　" + t("Découvrir", "Discover"))}${button("stats", "▥　" + t("Indicateurs", "Analytics"))}${button("spaces", "▤　" + t("Manuscrits", "Manuscripts"))}${button("settings", "☷　" + t("Réglages", "Settings"))}</div>
  <div id="cxMain"><div id="cxTitle"></div><div id="cxHost"></div><div id="cxMatrix" hidden></div><div id="cxFoot">${button("minus", "−")}${button("fit", "⊙")}${button("plus", "＋")}${button("full", "⛶")}${button("export", "↓ " + t("Exporter", "Export"))}</div><div id="cxLegend"></div><div id="cxPanel" hidden></div></div></div><dialog id="cxDialog"></dialog><input hidden type="file" id="cxVec" accept=".json">`;
     window.CXInstall?.refresh();
@@ -276,6 +277,7 @@ window.CXStudio = function (B) {
     $("cxFind").value = "";
     const allowed = scoped ? B.scope() : null;
     visible = rows.flatMap((r, i) =>
+      (!filter.reviewIds || filter.reviewIds.has(r.id)) &&
       (!allowed || allowed.has(r.id)) &&
       (!filter.articles || onlyArticle(papers[i])) &&
       (!filter.min || r.y >= filter.min) &&
@@ -616,7 +618,7 @@ window.CXStudio = function (B) {
       `<small>${esc(term(r.cluster))}</small><h2>${esc(n.title)}</h2><p>${esc(n.reference)}</p>${r.d ? `<a href="https://doi.org/${esc(r.d)}" target="_blank" rel="noreferrer">DOI ↗</a>` : ""}
  <p>${r.co.length} ${t("citations locales", "local citations")} · ${r.refs.length} ${t("références connues", "known references")}</p>
  ${r.refs.length ? `<details><summary>${t("Bibliographie", "References")} · ${esc(n.bibliography?.source || (demo ? "Crossref" : t("Projet", "Project")))}</summary>${join(r.refs.map((d) => (/^10\.\d+\//.test(d) ? `<p><a target="_blank" rel="noreferrer" href="https://doi.org/${esc(d)}">${esc(d)} ↗</a></p>` : esc(d))))}</details>` : ""}
- ${button("view", names()[1], 1)}${button("view", names()[4], 4)}${button("sheet", t("Fiche de lecture", "Reading sheet"), i, "cxHot")}${button("discover", t("Rechercher", "Discover"), i)}${demo ? "" : button("addspace", "＋ " + t("Manuscrit", "Manuscript"), i) + button("editor", t("Modifier", "Edit"), i)}
+ ${button("view", names()[1], 1)}${button("view", names()[4], 4)}${button("sheet", t("Fiche de lecture", "Reading sheet"), i, "cxHot")}${button("researchPaper","＋ PaperDNA",i)}${button("discover", t("Rechercher", "Discover"), i)}${demo ? "" : button("addspace", "＋ " + t("Manuscrit", "Manuscript"), i) + button("editor", t("Modifier", "Edit"), i)}
  <h3>${t("Relations", "Connections")} · ${near.length}</h3>${near.length ? "" : "<p>" + t("Aucun lien dans la sélection. Un résumé, des mots-clés ou un DOI peuvent enrichir la comparaison.", "No connection in this selection. An abstract, keywords or a DOI can improve matching.") + "</p>"}` +
         join(
           near.slice(0, 100).map((e) => {
@@ -1231,7 +1233,7 @@ window.CXStudio = function (B) {
   }
   function more() {
     dialog(
-      "Cognexus 3.3",
+      "Cognexus 5.1",
       button("install", t("Installer Cognexus", "Install Cognexus")) +
         button("zot", "Zotero") +
         button(
@@ -1271,6 +1273,29 @@ window.CXStudio = function (B) {
     )
       return;
     switch (a) {
+      case "research":
+      case "researchPaper":
+        close();
+        panelOff();
+        return CXResearch({
+          root, t, esc, norm, papers, rows, visible, demo, state, save,
+          initial: a === "researchPaper" ? 1 : i,
+          add: a === "researchPaper" ? papers[i].id : null,
+          galaxy(ids) {
+            filter = { reviewIds: new Set(ids) };
+            scoped = false;
+            view = 0;
+            focus = -1;
+            draw();
+          },
+          async importRecords(records) {
+            await save(next => next.nodes.push(...records));
+            filter = {};
+            scoped = false;
+            view = 0;
+            reload();
+          }
+        });
       case "close":
         close();
         break;
@@ -1663,3 +1688,4 @@ window.CXStudio = function (B) {
     },
   };
 };
+
