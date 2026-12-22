@@ -1,4 +1,4 @@
-# Cognexus 3.1
+# Cognexus 3.2
 
 Cognexus cartographie les articles d’une bibliothèque Zotero, explique leurs relations et permet de préparer des manuscrits. L’application fonctionne dans le navigateur, sans serveur applicatif à configurer.
 
@@ -10,6 +10,16 @@ Cognexus cartographie les articles d’une bibliothèque Zotero, explique leurs 
 4. Dans **Filtres**, choisir des dossiers, leurs sous-dossiers, une période, une méthode, une communauté ou un statut de lecture. **Tout voir** rétablit la carte globale.
 
 Un projet vide affiche une démo en lecture seule de 72 notices issues de [SenseAtlas](https://github.com/lucper01/SenseAtlas), dont 54 avec des références DOI récupérées auprès de Crossref. Ces notices restent séparées du projet. Après réinitialisation, la démo réapparaît.
+
+## Synchronisation Zotero
+
+Dans **Zotero**, cocher **Mémoriser la clé sur cet appareil** et valider l’import pour activer la synchronisation automatique. Après un premier import, ce réglage se trouve sous **Zotero → Configurer la synchronisation**. Utiliser une clé de lecture seule sur un appareil de confiance. La clé est chiffrée dans IndexedDB avec une clé locale non exportable. Un script exécuté sur la même origine web pourrait utiliser cette clé locale. La mémorisation reste facultative et propre au profil du navigateur.
+
+- Cognexus vérifie la bibliothèque personnelle en ligne à l’ouverture, puis toutes les 15 minutes. Un contrôle peut être différé pendant la rédaction, dans l’éditeur avancé ou si le navigateur suspend l’onglet. Une vérification est relancée au retour dans l’onglet si l’intervalle est dépassé.
+- **Synchroniser maintenant** lance une vérification immédiate. En mode manuel, saisir à nouveau la clé. Le panneau indique la dernière vérification, les changements et les nouveaux articles entourés de doré sur la carte.
+- Les notices, les dossiers et les appartenances sont actualisés à partir de Zotero. Les notes personnelles, les statuts de lecture et les arguments restent dans Cognexus. Les notes et annotations propres à Zotero se chargent séparément depuis une fiche. Les articles retirés rejoignent les archives locales, restent citables dans les manuscrits existants et retrouvent leurs notes si la même notice est restaurée.
+- La récupération des références suit les options de l’import. Les DOI en attente sont traités lors des synchronisations. Les rapprochements et les communautés sont recalculés. Les scores SPECTER facultatifs nécessitent un nouveau calcul local après modification du corpus.
+- **Désactiver et oublier la clé** coupe la synchronisation sur cet appareil. La réinitialisation et le remplacement du projet déconnectent également le compte. La synchronisation lit Zotero sans écrire dedans. Seule la commande explicite d’ajout depuis Découvrir peut créer une notice distante.
 
 ## Explorer et interpréter
 
@@ -45,6 +55,6 @@ Le premier lancement télécharge les poids SPECTER depuis Hugging Face. Le calc
 
 ## Stockage et vérifications
 
-Les projets restent dans le stockage local du navigateur ou dans IndexedDB. Une importation Zotero fusionne les notices par identifiant et conserve les données locales. Les suppressions distantes ne sont pas propagées. Les clés ne sont pas enregistrées dans le projet. Un export peut contenir des notes privées et des résumés. Conserver une sauvegarde JSON avant de vider le stockage ou de changer d’appareil.
+Les projets restent dans le stockage local du navigateur ou dans IndexedDB. Les notices sont rapprochées par identifiant Zotero. Un export JSON inclut les archives locales. Les clés ne sont pas enregistrées dans le projet. Un export peut contenir des notes privées et des résumés. Conserver une sauvegarde JSON avant de vider le stockage ou de changer d’appareil.
 
 Pour le développement local, lancer `python -m http.server 8000` à la racine puis ouvrir [Cognexus en local](http://localhost:8000). Les tests du moteur se lancent avec `node --test analysis.test.js`.
