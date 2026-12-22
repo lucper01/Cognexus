@@ -55,7 +55,7 @@ window.CXSync = function (B) {
  <strong id="zSyncStatus" role="status"></strong>
  <small>${active() ? tr("Synchronisation à l’ouverture et toutes les 15 minutes tant que Cognexus est ouvert.", "Sync on startup and every 15 minutes while open.") : tr("Synchronisation manuelle", "Manual sync")}</small>
  <small>${entry.initial ? tr("Import initial", "Initial import") + " · " + Number(entry.initial) : tr("Derniers changements", "Latest changes") + " · " + tr("Ajouts", "Added") + " " + count + " · " + tr("Modifications", "Updates") + " " + (Number(entry.changed) || 0) + " · " + tr("Retraits", "Removed") + " " + (Number(entry.deleted) || 0)}</small>
- ${count ? "<details><summary>" + tr("Nouveaux articles · cercles dorés", "New papers · gold rings") + '</summary><div id="zNew"></div></details>' : ""}
+ ${count ? "<details><summary>" + tr("Nouvelles références · cercles dorés", "New references · gold rings") + '</summary><div id="zNew"></div></details>' : ""}
  <button class="button primary" id="zNow">${tr("Synchroniser maintenant", "Sync now")}</button>
  <button class="button" id="zConfigure">${tr("Configurer la synchronisation", "Configure sync")}</button>
  ${active() ? `<button class="button" id="zForget">${tr("Désactiver et oublier la clé", "Disable and forget key")}</button>` : ""}

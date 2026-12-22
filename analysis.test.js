@@ -58,3 +58,50 @@ test("Global analysis retains unclassified papers and a chain of 1432 citations"
   assert.equal(result.rows.length, nodes.length);
   assert.equal(result.rows.filter((r) => r.out.length).length, 1432);
 });
+test("Automatic links cross subject and folder boundaries without citations", () => {
+  const titles = [
+    "Hydrology of urban wetlands",
+    "Recovery of urban wetlands",
+    "Histoire des manuscrits médiévaux",
+    "Les manuscrits médiévaux en Italie",
+    "Antibiotic resistance in RNA viruses",
+    "RNA viruses in wild birds",
+    "城市交通规划",
+    "城市交通研究",
+    "Renaissance sonatas",
+  ];
+  const nodes = titles.map((title, i) => ({ id: String(i), title }));
+  const { rows, links } = analyze({
+    nodes,
+    edges: [
+      { source: "0", target: "folder", relation: "zmember" },
+      { source: "8", target: "folder", relation: "zmember" },
+    ],
+  });
+  for (const i of [0, 2, 4, 6]) {
+    const edge = links.find((e) => e.a === i && e.b === i + 1);
+    assert.ok(edge?.features.text, titles[i]);
+    assert.ok(edge.terms.length);
+    assert.equal(edge.features.cite, undefined);
+  }
+  assert.equal(rows[8].links.length, 0);
+});
+test("A single distinctive term links titles without a supplied topic", () => {
+  const nodes = [
+    "Hydrology of peatlands",
+    "Restoring peatlands",
+    "The new study of pottery",
+    "The new study of elections",
+  ].map((title, i) => ({ title, id: String(i) }));
+  const { links } = analyze({ nodes });
+  assert.equal(links.length, 1);
+  assert.deepEqual(links[0].terms, ["peatlands"]);
+});
+test("RIS titles, summaries, author and keywords build a graph locally", () => {
+  const nodes = CXAnalysis.parseRIS(
+    "TY  - BOOK\nTI  - Urban planning\nAU  - Almeida, Rosa\nKW  - architecture\nAB  - First line\ncontinued\nER  - \nTY  - THES\nTI  - Museums\nKW  - architecture\nER  - ",
+  ).map((n, i) => ({ ...n, id: String(i) }));
+  assert.equal(nodes[0].summary, "First line continued");
+  assert.equal(nodes[1].risType, "THES");
+  assert.equal(analyze({ nodes }).links[0].features.tags, 1);
+});

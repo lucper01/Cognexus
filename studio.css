@@ -524,3 +524,22 @@ body:not(.cx-active) #cx,
 #cxTitle button {
   pointer-events: auto;
 }
+
+#cxHead .cxInstall { color:var(--accent); border-color:var(--accent); }
+#pwaGuide { max-width:min(440px,94vw); }
+#pwaGuide .picker { overflow:auto; }
+#pwaGuide ol { padding-left:1.4rem; margin:4px 0; line-height:1.5; }
+#pwaGuide li + li { margin-top:10px; }
+@media(max-width:850px) {
+  #cxHead .cxInstall { order:7; margin:0; }
+  #cxHead #cxFind { flex:1 1 50%; max-width:none; }
+}
+@media (display-mode:standalone) {
+  #cx { padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #installBtn, #cx [data-a="install"] {display:none!important}
+}
+@media (max-width:850px) {
+  #cxHead button.cxMenu { width:38px; font-size:0; padding:0; color:var(--text); }
+  #cxHead .cxMenu::before { content:""; display:block; width:17px; height:2px; margin:auto; border-radius:2px; background:currentColor; box-shadow:0 -5px currentColor,0 5px currentColor; }
+  #cxHead button.cxInstall { font-size:13px; padding-inline:9px; }
+}

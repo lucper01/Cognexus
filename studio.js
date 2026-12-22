@@ -5,7 +5,7 @@ window.CXStudio = function (B) {
     back = document.createElement("button");
   root.id = "cx";
   back.id = "cxBack";
-  back.textContent = "✦ Cognexus 3.2";
+  back.textContent = "✦ Cognexus 3.3";
   document.body.append(root, back);
   let en = localStorage.cxLanguage === "en",
     view = 0,
@@ -57,7 +57,7 @@ window.CXStudio = function (B) {
   ];
   const names = () => [
     t("Galaxie", "Galaxy"),
-    t("Autour d’un article", "Connected"),
+    t("Autour d’une référence", "Connected"),
     t("Communautés", "Communities"),
     t("Chronologie", "Timeline"),
     "Citations",
@@ -70,7 +70,7 @@ window.CXStudio = function (B) {
     refs: t("Références communes", "Shared references"),
     co: "Co-citation",
     semantic: "SPECTER",
-    text: "TF-IDF",
+    text: t("Vocabulaire partagé · TF-IDF", "Shared vocabulary · TF-IDF"),
     tags: t("Mots-clés", "Tags"),
     authors: t("Auteurs", "Authors"),
     methods: t("Méthodes", "Methods"),
@@ -96,7 +96,7 @@ window.CXStudio = function (B) {
     project = () => state().project,
     spaces = () =>
       project().spaces ||
-      ["TWIXAV + TWIXOLF", "SOFT", "VIBEX + VIBOLF"].map((name) => ({
+      [t("Mon manuscrit", "My manuscript")].map((name) => ({
         name,
         items: [],
       }));
@@ -137,10 +137,11 @@ window.CXStudio = function (B) {
     document.body.classList.add("cx-active");
     document.documentElement.lang = en ? "en" : "fr";
     root.className = prefs.dark ? "" : "light";
-    root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>3.2</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un article, un auteur, un DOI…", "Search papers, authors, DOI…")}">${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
+    root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>3.3</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un article, un auteur, un DOI…", "Search papers, authors, DOI…")}">${button("install", "↓ " + t("Installer", "Install"), "", "cxInstall")}${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
  <div id="cxBody"><div id="cxNav"><small>${t("EXPLORER", "EXPLORE")}</small>${join(names().map((s, i) => button("view", `<b>${["✧", "◎", "⠿", "↦", "⤷", "♧", "▦", "▱"][i]}</b>${s}`, i)))}
  <small>${t("RECHERCHE", "RESEARCH")}</small>${button("discover", "✴　" + t("Découvrir", "Discover"))}${button("stats", "▥　" + t("Indicateurs", "Analytics"))}${button("spaces", "▤　" + t("Manuscrits", "Manuscripts"))}${button("settings", "☷　" + t("Réglages", "Settings"))}</div>
  <div id="cxMain"><div id="cxTitle"></div><div id="cxHost"></div><div id="cxMatrix" hidden></div><div id="cxFoot">${button("minus", "−")}${button("fit", "⊙")}${button("plus", "＋")}${button("full", "⛶")}${button("export", "↓ " + t("Exporter", "Export"))}</div><div id="cxLegend"></div><div id="cxPanel" hidden></div></div></div><dialog id="cxDialog"></dialog><input hidden type="file" id="cxVec" accept=".json">`;
+    window.CXInstall?.refresh();
     for (const [a, name] of Object.entries({
       menu: "Menu",
       more: t("Projet", "Project"),
@@ -276,9 +277,11 @@ window.CXStudio = function (B) {
     const allowed = scoped ? B.scope() : null;
     visible = rows.flatMap((r, i) =>
       (!allowed || allowed.has(r.id)) &&
+      (!filter.articles || onlyArticle(papers[i])) &&
       (!filter.min || r.y >= filter.min) &&
       (!filter.max || (r.y && r.y <= filter.max)) &&
       (filter.k == null || filter.k === r.cluster) &&
+      (!filter.term || r.concepts?.includes(filter.term)) &&
       (!filter.method || r.methods.includes(filter.method)) &&
       (filter.read == null || filter.read === (papers[i].review?.status || 0))
         ? [i]
@@ -534,7 +537,7 @@ window.CXStudio = function (B) {
     B.syncStatus?.();
     const filtered = scoped || Object.keys(filter).length;
     $("cxTitle").innerHTML =
-      `<div><small>${demo ? t("DÉMO · SENSEATLAS", "DEMO · SENSEATLAS") : filtered ? t("SÉLECTION", "SELECTION") : t("BIBLIOTHÈQUE GLOBALE", "GLOBAL LIBRARY")}</small><h2>${names()[view]} ${esc(title)}</h2><span>${points.length} ${view === 5 ? names()[5] : view === 7 ? names()[7] : points.length === 1 ? t("article", "paper") : t("articles", "papers")} · ${edges.length} ${edges.length === 1 ? t("lien", "link") : t("liens", "links")}</span></div><div>${filtered ? button("all", t("Tout voir", "Show all")) : ""}${button("filters", t("Filtres", "Filters"))}${view === 7 ? button("folders", t("Sélection", "Select")) : ""}</div>`;
+      `<div><small>${demo ? t("DÉMO · SENSEATLAS", "DEMO · SENSEATLAS") : filtered ? t("SÉLECTION", "SELECTION") : t("BIBLIOTHÈQUE GLOBALE", "GLOBAL LIBRARY")}</small><h2>${names()[view]} ${esc(title)}</h2><span>${points.length} ${view === 5 ? names()[5] : view === 7 ? names()[7] : !filter.articles && papers.some((n) => !onlyArticle(n)) ? (points.length === 1 ? t("référence", "reference") : t("références", "references")) : points.length === 1 ? t("article", "paper") : t("articles", "papers")} · ${edges.length} ${edges.length === 1 ? t("lien", "link") : t("liens", "links")}</span></div><div>${filtered ? button("all", t("Tout voir", "Show all")) : ""}${button("filters", t("Filtres", "Filters"))}${view === 7 ? button("folders", t("Sélection", "Select")) : ""}</div>`;
     if (!points.length)
       $("cxTitle").firstChild.append(
         t(" · Aucune donnée disponible", " · No data available"),
@@ -614,7 +617,7 @@ window.CXStudio = function (B) {
  <p>${r.co.length} ${t("citations locales", "local citations")} · ${r.refs.length} ${t("références connues", "known references")}</p>
  ${r.refs.length ? `<details><summary>${t("Bibliographie", "References")} · ${esc(n.bibliography?.source || (demo ? "Crossref" : t("Projet", "Project")))}</summary>${join(r.refs.map((d) => (/^10\.\d+\//.test(d) ? `<p><a target="_blank" rel="noreferrer" href="https://doi.org/${esc(d)}">${esc(d)} ↗</a></p>` : esc(d))))}</details>` : ""}
  ${button("view", names()[1], 1)}${button("view", names()[4], 4)}${button("sheet", t("Fiche de lecture", "Reading sheet"), i, "cxHot")}${button("discover", t("Rechercher", "Discover"), i)}${demo ? "" : button("addspace", "＋ " + t("Manuscrit", "Manuscript"), i) + button("editor", t("Modifier", "Edit"), i)}
- <h3>${t("Relations", "Connections")} · ${near.length}</h3>` +
+ <h3>${t("Relations", "Connections")} · ${near.length}</h3>${near.length ? "" : "<p>" + t("Aucun lien dans la sélection. Un résumé, des mots-clés ou un DOI peuvent enrichir la comparaison.", "No connection in this selection. An abstract, keywords or a DOI can improve matching.") + "</p>"}` +
         join(
           near.slice(0, 100).map((e) => {
             const j = other(e, i);
@@ -640,11 +643,14 @@ window.CXStudio = function (B) {
         join(
           Object.entries(e.features).map(([k, v]) => {
             const w = prefs.weights[k === "archived" ? "refs" : k];
-            const common = Array.isArray(a[k])
-              ? a[k]
-                  .filter((q) => b[k].includes(q))
-                  .map((q) => (k === "co" ? papers[q].title : q))
-              : [];
+            const common =
+              k === "text"
+                ? e.terms || []
+                : Array.isArray(a[k])
+                  ? a[k]
+                      .filter((q) => b[k].includes(q))
+                      .map((q) => (k === "co" ? papers[q].title : q))
+                  : [];
             return `<h3>${criteria()[k]} · ${v.toFixed(3)} × ${w}</h3>${k === "cite" ? (a.out.includes(j) ? "A → B " : "") + (b.out.includes(i) ? "B → A" : "") + esc([a.out.includes(j) && papers[i].bibliography?.source, b.out.includes(i) && papers[j].bibliography?.source].filter(Boolean).join(" / ")) : ""}${esc(common.join(" • "))}`;
           }),
         ) +
@@ -804,6 +810,41 @@ window.CXStudio = function (B) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
+  const onlyArticle = (n) =>
+    !n.zType ||
+    [
+      "journalArticle",
+      "newspaperArticle",
+      "magazineArticle",
+      "conferencePaper",
+      "preprint",
+    ].includes(n.zType);
+  const formats = {
+    book: ["book", "BOOK"],
+    bookSection: ["chapter", "CHAP"],
+    thesis: ["thesis", "THES"],
+    report: ["report", "RPRT"],
+    manuscript: ["manuscript", "MANSCPT"],
+    dataset: ["dataset", "DATA"],
+    conferencePaper: ["paper-conference", "CPAPER"],
+    preprint: ["article", "UNPB"],
+    encyclopediaArticle: ["entry-encyclopedia", "ENCYC"],
+    dictionaryEntry: ["entry-dictionary", "DICT"],
+    patent: ["patent", "PAT"],
+    standard: ["standard", "STAND"],
+    statute: ["legislation", "STAT"],
+    case: ["legal_case", "CASE"],
+    map: ["map", "MAP"],
+    artwork: ["graphic", "ART"],
+    film: ["motion_picture", "VIDEO"],
+    audioRecording: ["song", "SOUND"],
+    computerProgram: ["software", "COMP"],
+    presentation: ["speech", "CONF"],
+    document: ["document", "GEN"],
+    magazineArticle: ["article-magazine", "MGZN"],
+    newspaperArticle: ["article-newspaper", "NEWS"],
+  };
+  const docType = (n) => formats[n.zType] || ["article-journal", "JOUR"];
   function write(kind) {
     const m = spaces()[space],
       docs = [...new Set(m.items.map((x) => x.id))]
@@ -839,7 +880,8 @@ window.CXStudio = function (B) {
         JSON.stringify(
           docs.map((n) => ({
             id: key(n),
-            type: "article-journal",
+            type: docType(n)[0],
+            publisher: n.publisher,
             title: n.title,
             DOI: B.doiOf(n),
             author: n.zAuthors?.map((a) =>
@@ -863,7 +905,7 @@ window.CXStudio = function (B) {
         docs.map(
           (n) =>
             [
-              "TY  - JOUR",
+              "TY  - " + docType(n)[1],
               "TI  - " + n.title,
               ...(n.zAuthors || []).map((a) => "AU  - " + a),
               "PY  - " + (n.zYear || ""),
@@ -1088,16 +1130,77 @@ window.CXStudio = function (B) {
     view = 0;
     reload();
   }
+  function importRIS() {
+    const file = document.createElement("input");
+    file.type = "file";
+    file.accept = ".ris,.txt";
+    file.onchange = async () => {
+      try {
+        if (!file.files[0]) return;
+        const records = CXAnalysis.parseRIS(await file.files[0].text());
+        const seen = new Set(),
+          added = [];
+        function novel(n) {
+          const doi = B.doiOf(n).replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
+          const key =
+            norm(n.title) + "|" + (n.zYear || "") + "|" + norm(n.zAuthors?.[0]);
+          if ((doi && seen.has(doi)) || seen.has(key)) return false;
+          if (doi) seen.add(doi);
+          seen.add(key);
+          return true;
+        }
+        state().nodes.filter(B.isArticle).forEach(novel);
+        for (const n of records) {
+          if (!novel(n)) continue;
+          n.id = "ris_" + crypto.randomUUID();
+          n.zType =
+            Object.keys(formats).find((k) => formats[k][1] === n.risType) ||
+            "journalArticle";
+          added.push(n);
+        }
+        if (!added.length)
+          return alert(
+            t(
+              "Aucune nouvelle référence RIS avec un titre.",
+              "No new titled RIS records.",
+            ),
+          );
+        await save((next) => {
+          next.nodes = next.nodes.concat(added);
+        });
+        view = 0;
+        filter = {};
+        scoped = false;
+        focus = -1;
+        reload();
+      } catch (e) {
+        alert(e.message);
+      }
+    };
+    file.click();
+  }
   function filters() {
+    const counts = new Map();
+    for (const row of rows)
+      for (const term of row.concepts || [])
+        counts.set(term, (counts.get(term) || 0) + 1);
+    const concepts = [...counts]
+      .filter((x) => x[1] > 1)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 200)
+      .map((x) => x[0]);
     const methods = [...new Set(rows.flatMap((r) => r.methods))].sort();
     dialog(
       t("Filtres", "Filters"),
       `${button("all", t("Bibliothèque entière", "Whole library"))}${button("folders", t("Choisir les dossiers Zotero", "Select Zotero collections"))}
  <div class="cxRow"><input id="cxMin" type="number" placeholder="${t("De", "From")}" value="${filter.min || ""}"><input id="cxMax" type="number" placeholder="${t("À", "To")}" value="${filter.max || ""}"></div>
+ <label><input id="cxOnlyArticles" type="checkbox" ${filter.articles ? "checked" : ""}> ${t("Articles uniquement", "Articles only")}</label>
  <select id="cxGroup">${options([names()[2], ...clusters.map((c, k) => term(k) + " (" + c.items.length + ")")], (filter.k ?? -1) + 1)}</select>
+ <select id="cxConcept">${options([t("Termes du corpus", "Corpus terms"), ...concepts.map((x) => x + " (" + counts.get(x) + ")")], concepts.indexOf(filter.term) + 1)}</select>
  <select id="cxMethod">${options([criteria().methods, ...methods], methods.indexOf(filter.method) + 1)}</select>
  <select id="cxRead">${options([t("Lecture", "Reading"), ...status()], (filter.read ?? -1) + 1)}</select>${button("filter", t("Appliquer", "Apply"), "", "cxHot")}`,
     );
+    $("cxConcept").dataset.list = JSON.stringify(concepts);
     $("cxMethod").dataset.list = JSON.stringify(methods);
   }
   function settings() {
@@ -1128,8 +1231,13 @@ window.CXStudio = function (B) {
   }
   function more() {
     dialog(
-      "Cognexus 3.2",
-      button("zot", "Zotero") +
+      "Cognexus 3.3",
+      button("install", t("Installer Cognexus", "Install Cognexus")) +
+        button("zot", "Zotero") +
+        button(
+          "risImport",
+          t("Importer une bibliographie RIS", "Import RIS library"),
+        ) +
         button(
           "bulk",
           t(
@@ -1144,6 +1252,7 @@ window.CXStudio = function (B) {
         button("lang", en ? "Français" : "English") +
         button("reset", t("Réinitialiser", "Reset")),
     );
+    window.CXInstall?.refresh();
   }
   async function action(a, v) {
     const i = Number(v);
@@ -1152,6 +1261,10 @@ window.CXStudio = function (B) {
       a === "menu" && !root.classList.contains("open"),
     );
     if (a === "menu") return;
+    if (a === "install") {
+      close();
+      return window.CXInstall.install();
+    }
     if (
       !ready &&
       !["zot", "more", "close", "backup", "reset", "load", "editor"].includes(a)
@@ -1191,6 +1304,10 @@ window.CXStudio = function (B) {
         break;
       case "filter":
         filter = {
+          articles: $("cxOnlyArticles").checked,
+          term: JSON.parse($("cxConcept").dataset.list)[
+            +$("cxConcept").value - 1
+          ],
           min: +$("cxMin").value,
           max: +$("cxMax").value,
           k: +$("cxGroup").value ? +$("cxGroup").value - 1 : null,
@@ -1293,6 +1410,10 @@ window.CXStudio = function (B) {
         panelOff();
         $("cxFind").value = "";
         B.launch();
+        break;
+      case "risImport":
+        close();
+        importRIS();
         break;
       case "bulk":
         close();

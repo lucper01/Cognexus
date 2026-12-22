@@ -1,4 +1,4 @@
-/* Cognexus 3.1 — deterministic local network analysis, also usable in a worker. */
+/* Cognexus 3.3 — deterministic local network analysis, also usable in a worker. */
 (function (root) {
   "use strict";
   const defaults = {
@@ -9,7 +9,7 @@
     text: 3,
     authors: 2,
     tags: 3,
-    methods: 2,
+    methods: 0,
     time: 0,
     manual: 6,
   };
@@ -20,14 +20,44 @@
       .toLowerCase()
       .trim();
   const stop = new Set(
-    "this that what using have been from with more were during different their which also only about other into between study research results participants participant effects effect examine examined showed show found data suggests studies used first these than they through both based however there human humans people mean present findings within possible such response responses across analyses analysis chez pour dans cette entre plus avec nous sont effet resultats donnees sous etude deux montre faire lors ainsi selon notre".split(
+    "this that what using have been from with more were during different their which also only about other into between study research results participants participant effects effect examine examined showed show found data suggests studies used first these than they through both based however there mean present findings within possible such response responses across analyses analysis chez pour dans cette entre plus avec nous sont effet resultats donnees sous etude deux montre faire lors ainsi selon notre".split(
       " ",
     ),
   );
-  const words = (x) =>
-    norm(x)
-      .match(/[\p{L}]{4,}/gu)
-      ?.filter((w) => !stop.has(w)) || [];
+  // Learn the vocabulary from each library without a subject taxonomy.
+  for (const w of "the and for are its our how why can was not but has had all may new les des sur une par aux est dans pas ses son ces ont qui que ou comme leur plus avec sans chez ainsi del los las una con por para como que der die das und von aus mit ist ein eine nach zur den des dem del della delle degli sul nel con em uma dos das com nao methods method review systematic reviews article papers paper case cases approche methodes methode revue analyse impact evidence experimental based comparing comparison role towards introduction conclusion discussion".split(
+    " ",
+  ))
+    stop.add(w);
+  const eastern =
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Hangul}]/u;
+  const segmenter =
+    typeof Intl.Segmenter === "function"
+      ? new Intl.Segmenter(undefined, { granularity: "word" })
+      : null;
+  function words(value) {
+    const raw = String(value || "").replace(/https?:\/\/\S+|<[^>]*>/gi, " ");
+    const parts =
+      segmenter && eastern.test(raw)
+        ? Array.from(segmenter.segment(raw), (x) => x.segment)
+        : raw.match(/[\p{L}\p{M}\d]+/gu) || [];
+    const result = [];
+    for (const part of parts) {
+      if (!/\p{L}/u.test(part)) continue;
+      const word = norm(part);
+      if (stop.has(word) || word.length > 60) continue;
+      if (
+        word.length >= 3 ||
+        (word.length === 2 && (eastern.test(word) || /^[A-Z]{2}$/.test(part)))
+      )
+        result.push(word);
+    }
+    return result;
+  }
+  function pairsOf(terms) {
+    return terms.slice(1).map((w, i) => terms[i] + " " + w);
+  }
+  // Optional method filters never determine which fields can be mapped.
   const techniques = [
     "EEG",
     "ERP",
@@ -124,7 +154,7 @@
   }
   function analyze({
     nodes,
-    edges,
+    edges = [],
     vectors = [],
     weights = defaults,
     resolution = 1,
@@ -142,14 +172,32 @@
       const text = [n.title, n.summary, n.review?.method, n.review?.results]
         .filter(Boolean)
         .join(" ");
+      const title = words(n.title),
+        body = words(
+          [n.summary, n.review?.method, n.review?.results]
+            .filter(Boolean)
+            .join(" "),
+        );
+      const keywords = (n.tags || []).flatMap(words);
       const tf = new Map();
-      for (const word of [...words(text), ...words(n.title), ...words(n.title)])
-        tf.set(word, (tf.get(word) || 0) + 1);
+      for (const token of [
+        ...title,
+        ...title,
+        ...title,
+        ...keywords,
+        ...keywords,
+        ...body,
+      ])
+        tf.set(token, (tf.get(token) || 0) + 1);
+      const anchors = new Set([...title, ...keywords]);
+      const phrases = new Set([...pairsOf(title), ...pairsOf(body)]);
       return {
         id: n.id,
         d,
         y: year(n),
         tf,
+        anchors,
+        phrases: [...phrases],
         words: [...tf.keys()],
         authors: tokens(n.zAuthors),
         tags: tokens(n.tags),
@@ -204,21 +252,33 @@
       if (Number.isFinite(s) && s > 0)
         evidence(idx.get(u), idx.get(v), "semantic", Math.min(1, s));
     rows.forEach((r, i) => {
-      for (const field of ["refs", "co", "authors", "tags", "methods", "words"])
+      for (const field of [
+        "refs",
+        "co",
+        "authors",
+        "tags",
+        "methods",
+        "words",
+        "phrases",
+      ])
         for (const x of r[field]) {
           const key = field + "|" + x;
           if (!buckets.has(key)) buckets.set(key, []);
           buckets.get(key).push(i);
         }
     });
+    const freq = (w) => buckets.get("words|" + w).length;
+    const useful = (w) => freq(w) <= Math.max(3, count * 0.32);
     for (const r of rows) {
+      r.phraseSet = new Set(r.phrases);
       let norm2 = 0;
       for (const [w, t] of r.tf) {
         const val =
           (1 + Math.log(t)) *
           (1 + Math.log((count + 1) / (1 + buckets.get("words|" + w).length)));
-        r.tf.set(w, val);
-        norm2 += val * val;
+        const weight = useful(w) ? val : val * 0.18;
+        r.tf.set(w, weight);
+        norm2 += weight * weight;
       }
       for (const [w, v] of r.tf) r.tf.set(w, v / Math.sqrt(norm2));
     }
@@ -234,14 +294,35 @@
     for (let i = 0; i < count; i++) {
       const a = rows[i],
         candidates = pairs[i];
-      for (const field of ["refs", "co", "authors", "tags", "methods", "words"])
+      for (const field of [
+        "refs",
+        "co",
+        "authors",
+        "tags",
+        "methods",
+        "words",
+        "phrases",
+      ])
         for (const x of a[field]) {
           const bucket = buckets.get(field + "|" + x);
+          if (field === "methods" && !weights.methods) continue;
           if (
-            !["refs", "co", "authors"].includes(field) &&
-            bucket.length > Math.max(45, count * 0.12)
-          )
+            bucket.length > Math.max(45, Math.min(250, count * 0.15)) &&
+            ["words", "methods", "tags", "phrases"].includes(field)
+          ) {
+            // Common terms alone are uninformative. Retain a bounded sample for exact keywords and phrases.
+            if (field === "words" || field === "methods") continue;
+            let lo = 0,
+              hi = bucket.length;
+            while (lo < hi) {
+              const mid = (lo + hi) >> 1;
+              if (bucket[mid] <= i) lo = mid + 1;
+              else hi = mid;
+            }
+            for (let k = lo; k < Math.min(bucket.length, lo + limit); k++)
+              candidates.add(bucket[k]);
             continue;
+          }
           for (const j of bucket) if (j > i) candidates.add(j);
         }
       for (const j of candidates) {
@@ -251,14 +332,34 @@
           const m = common(a[k], b[k]).length;
           if (m) features[k] = m / Math.sqrt(a[k].length * b[k].length);
         }
-        let dot = 0,
-          overlap = 0;
+        let dot = 0;
+        const shared = [];
         for (const [w, v] of a.tf)
           if (b.tf.has(w)) {
-            dot += v * b.tf.get(w);
-            overlap++;
+            const contribution = v * b.tf.get(w);
+            dot += contribution;
+            if (useful(w)) shared.push([w, contribution]);
           }
-        if (dot > 0.07 && overlap >= 2) features.text = dot;
+        const phrase = a.phrases.find(
+          (p) =>
+            b.phraseSet.has(p) &&
+            (a.anchors.has(p.split(" ")[0]) ||
+              b.anchors.has(p.split(" ")[0]) ||
+              buckets.get("phrases|" + p).length <= Math.max(2, count * 0.05)),
+        );
+        const distinctive = shared.some(
+          ([word]) =>
+            a.anchors.has(word) &&
+            b.anchors.has(word) &&
+            word.length >= 2 &&
+            freq(word) <= Math.max(2, count * 0.08),
+        );
+        if (
+          (shared.length >= 2 && dot > 0.07) ||
+          (distinctive && dot > 0.115) ||
+          phrase
+        )
+          features.text = Math.min(1, dot + (phrase ? 0.12 : 0));
         let w = 0;
         for (const [k, v] of Object.entries(features))
           w += v * (weights[k === "archived" ? "refs" : k] || 0);
@@ -268,6 +369,13 @@
           w += weights.time * features.time;
         }
         const e = { a: i, b: j, w, features };
+        if (features.text) {
+          e.terms = shared
+            .sort((x, y) => y[1] - x[1])
+            .slice(0, 5)
+            .map((x) => x[0]);
+          if (phrase) e.terms.unshift(phrase);
+        }
         if (
           (features.cite && weights.cite) ||
           (features.manual && weights.manual)
@@ -311,12 +419,80 @@
         return { items, terms, isolated: id === -1 };
       });
     for (const r of rows) {
+      r.concepts = r.words
+        .filter((w) => freq(w) > 1 && useful(w))
+        .sort((a, b) => r.tf.get(b) - r.tf.get(a))
+        .slice(0, 24);
       delete r.tf;
       delete r.words;
+      delete r.anchors;
+      delete r.phrases;
+      delete r.phraseSet;
     }
     return { rows, links, clusters };
   }
-  root.CXAnalysis = { analyze, defaults, louvain };
+  // Local RIS import for users without a Zotero account.
+  function parseRIS(text) {
+    const records = [];
+    let fields, last;
+    function finish() {
+      if (!fields) return;
+      const first = (...keys) =>
+        keys.map((k) => fields[k]?.[0]).find(Boolean) || "";
+      const title = first("TI", "T1", "CT", "BT");
+      if (title) {
+        const zAuthors = fields.AU || fields.A1 || [],
+          journal = first("JO", "JF", "T2", "JA");
+        const zYear = first("PY", "Y1", "DA").match(/\b\d{4}\b/)?.[0] || "";
+        const id = doi(first("DO"));
+        records.push({
+          type: "article",
+          title,
+          zAuthors,
+          zYear,
+          journal,
+          doi: id,
+          risType: first("TY"),
+          source: "RIS",
+          summary: first("AB", "N2"),
+          tags: fields.KW || [],
+          notes: "",
+          status: "to-check",
+          publisher: first("PB"),
+          url: "",
+          reference: [zAuthors.join(", "), zYear, journal, id]
+            .filter(Boolean)
+            .join(" · "),
+        });
+      }
+      fields = null;
+    }
+    for (const line of String(text)
+      .replace(/^\uFEFF/, "")
+      .split(/\r?\n|\r/)) {
+      const match = line.match(/^([A-Z][A-Z0-9])\s+-\s?(.*)$/);
+      if (match) {
+        const [, key, value] = match;
+        if (key === "TY") {
+          finish();
+          fields = Object.create(null);
+        }
+        if (!fields) continue;
+        if (key === "ER") {
+          finish();
+          continue;
+        }
+        (fields[key] ??= []).push(value.trim());
+        last = key;
+      } else if (fields && last && line.trim()) {
+        const arr = fields[last];
+        arr[arr.length - 1] += " " + line.trim();
+      }
+    }
+    finish();
+    return records;
+  }
+  root.CXAnalysis = { analyze, defaults, louvain, parseRIS };
   if (
     typeof WorkerGlobalScope !== "undefined" &&
     root instanceof WorkerGlobalScope

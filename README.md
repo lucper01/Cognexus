@@ -1,8 +1,24 @@
-# Cognexus 3.2
+# Cognexus 3.3
 
-Cognexus cartographie les articles d’une bibliothèque Zotero, explique leurs relations et permet de préparer des manuscrits. L’application fonctionne dans le navigateur, sans serveur applicatif à configurer.
+Cognexus cartographie les références d’une bibliothèque Zotero ou d’un fichier RIS, explique leurs relations et permet de préparer des manuscrits. L’application fonctionne dans le navigateur, sans serveur applicatif à configurer.
 
-## Première carte
+## Installer Cognexus sur mobile ou ordinateur
+
+Ouvrir [Cognexus](https://lucper01.github.io/Cognexus/) dans un navigateur puis sélectionner **Installer** dans la barre supérieure ou **Installer Cognexus** dans le menu **•••**. Si le navigateur ne propose pas de fenêtre native, un guide indique les étapes adaptées à l’appareil.
+
+Après un premier chargement complet en ligne, la carte, les fiches et les données locales restent consultables hors connexion. La synchronisation Zotero et les recherches externes nécessitent un accès réseau. Une installation sur un autre appareil possède son propre stockage. Exporter le projet JSON pour transférer les notes personnelles.
+
+## Galaxie sans configuration disciplinaire
+
+La carte est générée dès l’import, puis recalculée après les changements de la bibliothèque. Les publications, livres, chapitres, thèses, rapports et autres types documentaires pris en charge peuvent être rapprochés entre dossiers. Le filtre **Articles uniquement** permet de restreindre la carte.
+
+Le moteur examine les titres, résumés, mots-clés, auteurs et bibliographies disponibles. Il mesure la fréquence des termes dans le corpus, privilégie ceux des titres et tient compte des expressions communes. Les correspondances textuelles montrent les principaux termes partagés dans **Pourquoi ce lien ?**. La pondération des méthodes prédéfinies vaut zéro par défaut. Les communautés sont calculées sans liste de disciplines à sélectionner. Le filtre **Termes du corpus** est construit à partir des données locales.
+
+La proximité lexicale ne traduit pas automatiquement les textes et ne reconnaît pas systématiquement les synonymes. Une référence insuffisamment documentée peut rester isolée. Les relations textuelles ne sont pas comptées comme citations.
+
+Pour commencer sans Zotero, choisir **••• → Importer une bibliographie RIS**. L’import ajoute les notices titrées, ignore les doublons détectés et recalcule la carte localement. Les références provenant de fichiers RIS ne sont pas synchronisées avec Zotero.
+
+## Première carte avec Zotero
 
 1. Ouvrir **Zotero**, puis créer une clé personnelle autorisant la lecture de la bibliothèque.
 2. Coller la clé et choisir les sources à interroger. Crossref reçoit les DOI si la vérification est cochée. La seconde option autorise le recours à Semantic Scholar et OpenCitations quand Crossref ne renvoie aucune référence.
@@ -38,7 +54,7 @@ La distance graphique est indicative. Les communautés dépendent des paramètre
 
 La fiche conserve le résumé d’origine, les extraits détectés par expressions régulières et les commentaires personnels. Vérifier les extraits dans le texte intégral. La traduction locale dépend de la prise en charge de Translator par le navigateur. Les notes et annotations Zotero peuvent être chargées à la demande puis enregistrées sur la fiche.
 
-Les espaces TWIXAV + TWIXOLF, SOFT et VIBEX + VIBOLF sont proposés au départ. Créer d’autres espaces, associer des arguments à des articles, indiquer leur rôle et modifier l’ordre des paragraphes. Pour Quarto, télécharger **Quarto** et **CSL JSON** dans le même répertoire en conservant les noms proposés. **Zotero RIS** permet de transférer les notices. Vérifier les métadonnées avant publication.
+Les nouveaux projets proposent un premier espace de rédaction générique. Les espaces déjà enregistrés sont conservés. Créer d’autres espaces, associer des arguments à des articles, indiquer leur rôle et modifier l’ordre des paragraphes. Pour Quarto, télécharger **Quarto** et **CSL JSON** dans le même répertoire en conservant les noms proposés. **Zotero RIS** permet de transférer les notices. Vérifier les métadonnées avant publication.
 
 Le menu **•••** donne accès à l’éditeur avancé, aux sauvegardes JSON et à la réinitialisation. L’éditeur historique et certains dialogues restent en français. Les cartes sont exportables en SVG et PNG. Le PDF utilise l’impression du navigateur.
 

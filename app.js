@@ -90,7 +90,7 @@
   let selectedNodeId = null;
   let editingNewNode = false;
   let activeTypes = new Set(Object.keys(TYPES));
-  let deferredInstallPrompt = null;
+
   let toastTimer = null;
   let cy = null;
 
@@ -336,7 +336,7 @@
   }
 
   
-  const isArticle=n=>n.type==='article'&&(!n.zType||['journalArticle','magazineArticle','newspaperArticle','preprint','conferencePaper'].includes(n.zType));
+  const isArticle=n=>n.type==='article'&&(!n.zType||['journalArticle','magazineArticle','newspaperArticle','preprint','conferencePaper','book','bookSection','thesis','report','manuscript','dataset','encyclopediaArticle','dictionaryEntry','patent','standard','statute','case','map','artwork','film','audioRecording','computerProgram','presentation','document'].includes(n.zType));
   let mode=state.nodes.some(isArticle)?'global':'all',folders=new Set(),recursive=true;
   const folderNodes=()=>state.nodes.filter(n=>n.type==='collection');
   function scope(chosen=folders,deep=recursive){
@@ -495,9 +495,9 @@
       if(r.abstractNote||oldDoi!==cleanDOI(r.DOI)||paper.abstractSource==='Zotero'){
         paper.summary=r.abstractNote||'';paper.abstractSource='Zotero'
       }
-      paper.journal=r.publicationTitle||r.proceedingsTitle||'';
+      paper.journal=r.publicationTitle||r.proceedingsTitle||r.bookTitle||r.encyclopediaTitle||'';paper.publisher=r.publisher||r.institution||r.university||'';
       paper.zKey=r.key;paper.zUser=user;
-      paper.zAuthors=(r.creators||[]).filter(a=>a.creatorType==='author').map(a=>a.name||[a.lastName,a.firstName].filter(Boolean).join(', ')).filter(Boolean);
+      paper.zAuthors=(r.creators||[]).filter(a=>['author','inventor','artist','cartographer','programmer','director','presenter','composer'].includes(a.creatorType)).map(a=>a.name||[a.lastName,a.firstName].filter(Boolean).join(', ')).filter(Boolean);
       paper.zYear=String(r.date||'').match(/\b(?:18|19|20)\d\d\b/)?.[0]||'';
       paper.doi=r.DOI||'';paper.zType=r.itemType;
       const groups=(r.collections||[]).map(folder).filter(id=>nodes.has(id));
@@ -1140,18 +1140,8 @@
     $("themeBtn").addEventListener("click", toggleTheme);
     $("demoBtn").addEventListener("click", loadDemo);
     $("clearBtn").addEventListener("click", clearProject);
-    $("installBtn").addEventListener("click", installApp);
-
-    window.addEventListener("beforeinstallprompt", e => {
-      e.preventDefault();
-      deferredInstallPrompt = e;
-      $("installBtn").classList.remove("hidden");
-    });
-    window.addEventListener("appinstalled", () => {
-      deferredInstallPrompt = null;
-      $("installBtn").classList.add("hidden");
-      toast("Cognexus est installé.");
-    });
+    $("installBtn").addEventListener("click", () => window.CXInstall?.install());
+    window.CXInstall?.refresh();
 
     document.addEventListener("keydown", e => {
       if(document.body.classList.contains('cx-active'))return;
@@ -1546,14 +1536,6 @@
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name=theme-color]').content=theme==='dark'?'#171629':'#f6f5fc';
     if (cy) {cy.style(graphStyle());applyFilters()}
-  }
-
-  async function installApp() {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-    $("installBtn").classList.add("hidden");
   }
 
   function normalize(value) {

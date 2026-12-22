@@ -1,7 +1,8 @@
 {
+  "id": "./",
   "name": "Cognexus",
   "short_name": "Cognexus",
-  "description": "Graphe de connaissances interactif pour structurer un projet de recherche.",
+  "description": "Cartographie interactive de votre bibliothèque scientifique Zotero.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
@@ -9,12 +10,9 @@
   "background_color": "#090e20",
   "theme_color": "#10172d",
   "icons": [
-    {
-      "src": "./icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    {"src":"./icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"./mask-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"},
+    {"src":"./icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}
   ]
 }
-
