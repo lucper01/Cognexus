@@ -24,7 +24,7 @@
   const uid = (prefix) => `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
   let state = loadState();
-  let dbProject, studio, booted=false;
+  let zSync,dbProject, studio, booted=false;
   async function projectDB(){
     if(dbProject)return dbProject;
     return new Promise((ok,fail)=>{
@@ -83,7 +83,7 @@
           }finally{db.close()}
         },
         cached:d=>refMemory.get(d)?.refs,
-        launch:()=>document.getElementById('zoteroBtn').click()
+        syncStatus:()=>zSync?.render(),launch:()=>zSync?zSync.open():$('zoteroBtn').click()
       });
     }
   }
@@ -399,7 +399,8 @@
     $('restore').onclick=()=>{if(mode==='global')setView('global');else{resetView();refreshAll(true)}};
     $('checkRefs').onclick=lookupReferences;
     $('resetBackup').onclick=exportProject;
-    $('erase').onclick=()=>{
+    $('erase').onclick=async()=>{
+      await zSync?.forget();
       refMemory.clear();
       try{indexedDB.deleteDatabase('cognexus-public-bibliographies')}catch{}
       state=freshState();resetView();$('projectName').value=state.project.name;
@@ -436,7 +437,7 @@
         next.edges.push({id:uid('cite'),source:node.id,target:n.id,relation:'crossref',label:'Cite · Crossref',why:doi+' → '+doiOf(n)});
       }
       next.nodes.find(n=>n.id===node.id).bibliography={doi,refs:[...cited]};
-      connectPapers(next);await persist(next);state=next;
+    connectPapers(next);await persist(next);state=next;
       refreshAll(true);if(selectedNodeId)renderConnections(selectedNodeId);
       toast(matches.length+' référence(s) dans le projet sur '+cited.size+' DOI cités');
     }catch{toast('Vérification indisponible. Réessayez plus tard.')}
@@ -447,8 +448,23 @@
     const next = structuredClone(base);
     delete next.project.globalReport;
     const prefix = 'zt_'+user+'_';
+    const current=new Set(records.filter(r=>!['note','annotation','attachment'].includes(r.itemType)).map(r=>prefix+'i_'+r.key));
+    const valid=new Set([...current,prefix+'root',...collections.map(c=>prefix+'c_'+c.key)]);
+    const removed=new Set(next.nodes.filter(n=>n.id.startsWith(prefix)&&!valid.has(n.id)).map(n=>n.id));
+    const archive=next.project.zArchive||[];
+    next.nodes.push(...archive.filter(n=>valid.has(n.id)));
+    next.project.zArchive=[...archive.filter(n=>!valid.has(n.id)),...next.nodes.filter(n=>removed.has(n.id)&&n.type==='article')];
+    next.nodes=next.nodes.filter(n=>!removed.has(n.id));
+    next.edges=next.edges.filter(e=>!removed.has(e.source)&&!removed.has(e.target));
     const nodes = new Map(next.nodes.map(n=>[n.id,n]));
-    const current=new Set(records.map(r=>prefix+'i_'+r.key));
+    const added=[],invalid=new Set(removed),changedDOI=new Set();
+    let changed=0;
+    const initial=!base.nodes.some(n=>n.id.startsWith(prefix+'i_'))&&base.project.zSync?.user!==user;
+    const membership=new Map();
+    for(const e of next.edges)if(e.relation==='zmember'){
+      if(!membership.has(e.source))membership.set(e.source,[]);
+      membership.get(e.source).push(e.target)
+    }
     next.edges=next.edges.filter(e=>!(e.source.startsWith(prefix)&&((current.has(e.source)&&['zmember','zrelated'].includes(e.relation))||e.relation==='zfolder')));
     const edges = new Set(next.edges.map(e=>e.source+'|'+e.target+'|'+e.relation));
     function add(id,type,title,data={}) {
@@ -463,22 +479,38 @@
     }
     const root=prefix+'root', folder=k=>prefix+'c_'+k, item=k=>prefix+'i_'+k;
     add(root,'collection','Ma bibliothèque Zotero');
-    for(const c of collections)add(folder(c.key),'collection',c.name);
+    for(const c of collections){add(folder(c.key),'collection',c.name);nodes.get(folder(c.key)).title=c.name}
     for(const c of collections)link(folder(c.key),nodes.has(folder(c.parentCollection))?folder(c.parentCollection):root,'zfolder','sous-collection');
     const docs=records.filter(r=>!['note','attachment','annotation'].includes(r.itemType)&&r.key);
     for(const r of docs) {
       const authors=(r.creators||[]).map(a=>a.name||a.lastName).filter(Boolean).join(', ');
       const ref=[authors,r.date,r.publicationTitle,r.DOI].filter(Boolean).join(' · ');
       const tags=(r.tags||[]).map(t=>t.tag).filter(Boolean);
+      const old=nodes.get(item(r.key)),title=r.title||r.shortTitle||r.key;
+      const before=old&&JSON.stringify([old.title,old.reference,old.tags,old.summary,old.zAuthors,old.zType,old.zVersion]);
+      const oldDoi=old&&cleanDOI(doiOf(old));
       add(item(r.key),'article',r.title||r.shortTitle||r.key,{tags,reference:ref,url:'https://www.zotero.org/users/'+user+'/items/'+r.key,summary:r.abstractNote||''});
       const paper=nodes.get(item(r.key));
-      if(!paper.summary||paper.summary===r.abstractNote?.slice(0,480)||paper.abstractSource&&r.abstractNote){paper.summary=r.abstractNote||paper.summary||'';paper.abstractSource='Zotero'}
+      paper.title=title;paper.reference=ref;paper.tags=tags;paper.zVersion=r.version;
+      if(r.abstractNote||oldDoi!==cleanDOI(r.DOI)||paper.abstractSource==='Zotero'){
+        paper.summary=r.abstractNote||'';paper.abstractSource='Zotero'
+      }
       paper.journal=r.publicationTitle||r.proceedingsTitle||'';
       paper.zKey=r.key;paper.zUser=user;
       paper.zAuthors=(r.creators||[]).filter(a=>a.creatorType==='author').map(a=>a.name||[a.lastName,a.firstName].filter(Boolean).join(', ')).filter(Boolean);
       paper.zYear=String(r.date||'').match(/\b(?:18|19|20)\d\d\b/)?.[0]||'';
       paper.doi=r.DOI||'';paper.zType=r.itemType;
       const groups=(r.collections||[]).map(folder).filter(id=>nodes.has(id));
+      const doi=cleanDOI(paper.doi);
+      if(oldDoi!==doi){delete paper.bibliography;invalid.add(paper.id);changedDOI.add(paper.id)}
+      if(validDOI(doi)&&!paper.bibliography)paper.zPending=true;else delete paper.zPending;
+      if((!old||archive.some(x=>x.id===paper.id))&&isArticle(paper))added.push(paper.id);
+      if(old){
+        const moved=JSON.stringify((membership.get(paper.id)||[]).sort())!==JSON.stringify((groups.length?groups:[root]).sort());
+        const modified=before!==JSON.stringify([paper.title,paper.reference,paper.tags,paper.summary,paper.zAuthors,paper.zType,paper.zVersion]);
+        if(isArticle(paper)&&(modified||moved)&&!added.includes(paper.id))changed++;
+        if(modified)invalid.add(paper.id);
+      }
       for(const id of groups.length?groups:[root])link(item(r.key),id,'zmember','appartient à');
     }
     for(const r of docs) {
@@ -489,38 +521,37 @@
         if(!edges.has(item(key)+'|'+item(r.key)+'|zrelated'))link(item(r.key),item(key),'zrelated','associé dans Zotero');
       }
     }
+    next.edges=next.edges.filter(e=>!(['crossref','coupling'].includes(e.relation)&&(changedDOI.has(e.source)||changedDOI.has(e.target))));
+    if(next.project.vectors)next.project.vectors=next.project.vectors.filter(([a,b])=>!invalid.has(a)&&!invalid.has(b));
+    const deleted=base.nodes.filter(n=>removed.has(n.id)&&isArticle(n)).length;
+    next.project.zSync={added:initial?[]:added,initial:initial?added.length:0,changed,deleted};
     connectPapers(next);
     return next;
   }
 
-  async function readLibrary(key,signal,progress) {
-    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-    async function get(path,retries=2){
-      const res=await fetch('https://api.zotero.org/'+path,{headers:{'Zotero-API-Key':key,'Zotero-API-Version':'3'},signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
-      if([429,503].includes(res.status)&&retries>0) {
-        progress('Zotero est occupé. Nouvelle tentative…');
-        await wait(1000*(Number(res.headers.get('Retry-After'))||5));
-        return get(path,retries-1);
+  async function enrichPending(targets,settings,signal,progress){
+    const data=new Map(),blocked=new Set(),db=await refDB();
+    let failed=0,errors=0;
+    const unique=[...new Set(targets.map(n=>cleanDOI(doiOf(n))).filter(validDOI))];
+    try{
+      for(const doi of unique){
+        signal.throwIfAborted();
+        progress('DOI · '+(data.size+failed)+' / '+unique.length);
+        try{
+          let r=refMemory.get(doi)||await cacheOp(db,doi);
+          if(!r||Date.now()-r.at>86400000*(r.refs.length?30:1)){
+            r=await fetchBib(doi,signal);
+            await new Promise(resolve=>setTimeout(resolve,350))
+          }
+          if(settings.extra&&!r.refs.length){
+            const more=await CXSources.enrich(doi,signal,blocked);
+            if(more)r={...r,...more}
+          }
+          signal.throwIfAborted();data.set(doi,r);refMemory.set(doi,r);await cacheOp(db,doi,r);errors=0;
+        }catch(e){signal.throwIfAborted();failed++;if(e.message==='limit'||++errors>=4)break}
       }
-      if(!res.ok)throw new Error([401,403,404].includes(res.status)?'access':'network');
-      const data=await res.json();
-      const delay=Number(res.headers.get('Backoff'));
-      if(delay>0)await wait(delay*1000);
-      return data;
-    }
-    const {userID,access}=await get('keys/current');
-    if(!/^\d+$/.test(userID)||!access?.user?.library)throw new Error('access');
-    async function pages(path,label){
-      const all=[];
-      for(;;){
-        const page=await get('users/'+userID+'/'+path+'?limit=100&start='+all.length+'&include=data');
-        if(!Array.isArray(page))throw new Error('network');
-        for(const entry of page)all.push(entry.data);
-        progress(label+' · '+all.length);
-        if(page.length<100)return all;
-      }
-    }
-    return [userID,await pages('collections','Collections'),await pages('items/top','Documents')];
+    }finally{db?.close()}
+    return {data,failed}
   }
 
   function setupZotero(){
@@ -538,6 +569,7 @@
       <small>Autoriser la lecture de la bibliothèque personnelle. La clé est transmise uniquement à Zotero. Les métadonnées importées restent dans le navigateur et figurent dans les exports du projet.</small>
       <label style="display:flex;align-items:center"><input style="width:auto" type="checkbox" id="cxAuto" checked> Vérifier les bibliographies avec Crossref après import (envoi des DOI)</label>
       <label style="display:flex;align-items:center"><input style="width:auto" type="checkbox" id="cxExtra"> Si Crossref ne fournit aucune référence, envoyer aussi le DOI à Semantic Scholar et OpenCitations</label>
+      <label style="display:flex;align-items:center"><input style="width:auto" type="checkbox" id="zRemember"><span id="zRememberText"></span></label>
       <div role="status"></div><button class="button primary" type="submit">Générer mon univers scientifique</button></form>`;
     document.body.append(dialog);
     const form=dialog.querySelector('form'),input=form.querySelector('input'),submit=form.querySelector('[type=submit]');
@@ -547,13 +579,32 @@
     const enLabels=['Connect my library','Import publications from your whole library. You can filter by collection afterwards.','Personal Zotero API key','Paste key here','Create a read-only key ↗','Enable personal library read access. Only Zotero receives your key. Metadata is saved locally and included in project exports.','Check references with Crossref after import (sends DOIs)','If no references are returned, also send the DOI to Semantic Scholar and OpenCitations','Generate my scientific universe'];
     const targets=[form.querySelector('h2'),form.children[1],form.querySelector('label span'),input,form.querySelector('a'),form.querySelector('small'),$('cxAuto').parentNode.lastChild,$('cxExtra').parentNode.lastChild,submit];
     const frLabels=targets.map(el=>el===input?el.placeholder:el.textContent);
+    let completed=false;
+    if(!window.CXSync){btn.onclick=()=>alert('Rechargez la page pour terminer la mise à jour.');return}
+    zSync=window.CXSync({
+      select:id=>studio?.select(id),state:()=>state,merge:mergeLibrary,enrich:enrichPending,isArticle,doi:n=>cleanDOI(doiOf(n)),
+      async commit(next,redraw){
+        next.project.updatedAt=new Date().toISOString();
+        await persist(next);state=next;localStorage.setItem('cognexus.revision32',String(Date.now()));
+        if(redraw){
+          for(const id of folders)if(!state.nodes.some(n=>n.id===id))folders.delete(id);
+          refreshAll(true)
+        }
+      },
+      form:()=>btn.click()
+    });
     btn.onclick=()=>{
+      completed=false;
+      $('zRemember').checked=zSync.active();
+      $('cxAuto').checked=state.project.zSync?.net??true;
+      $('cxExtra').checked=!!state.project.zSync?.extra;
+      $('zRememberText').textContent=document.documentElement.lang==='en'?'Remember the key on this device. Sync on startup and every 15 minutes while open. Use only on a trusted device.':'Mémoriser la clé sur cet appareil et synchroniser à l’ouverture puis toutes les 15 minutes. À réserver à un appareil de confiance.';
       const labels=document.documentElement.lang==='en'?enLabels:frLabels;
       targets.forEach((el,i)=>{if(el===input)el.placeholder=labels[i];else el.textContent=labels[i]});
       say('');dialog.showModal();input.focus()
     };
     dialog.querySelector('button').onclick=()=>dialog.close();
-    dialog.onclose=()=>{controller?.abort();input.value='';submit.disabled=false};
+    dialog.onclose=()=>{if(!completed&&submit.disabled)zSync.cancel();controller?.abort();input.value='';submit.disabled=false};
     form.onsubmit=async e=>{
       e.preventDefault();
       if(!cy&&!studio)return say('Le moteur graphique est indisponible. Recharge la page en ligne.');
@@ -574,18 +625,12 @@
           });
           if(!ready)return say('Actualisez Cognexus pour appliquer la mise à jour du cache avant de réessayer.');
         }
-        const data=await readLibrary(key,signal,t=>{if(!signal.aborted)say(t)});
         if(signal.aborted)return;
-        const next=mergeLibrary(state,...data);
-        const count=next.nodes.length-state.nodes.length;
-        next.project.updatedAt=new Date().toISOString();
-        await persist(next);
-        state=next;
-        mode='global';activeTypes=new Set(Object.keys(TYPES));$('searchInput').value='';closeInspector();
-        refreshAll(true);dialog.close();toast(count+' nouveaux nœuds · Zotero');
-        if($('cxAuto').checked&&state.nodes.some(isArticle)){$('useCrossref').checked=true;$('linkAll').click()}
+        await zSync.run({key,net:$('cxAuto').checked,extra:$('cxExtra').checked,remember:$('zRemember').checked,progress:say,
+          done(){completed=true;dialog.close();toast(document.documentElement.lang==='en'?'Zotero synchronized':'Bibliothèque synchronisée')}
+        });
       }catch(err){
-        if(!signal.aborted)say(err.name==='QuotaExceededError'?'Stockage local insuffisant. Exportez votre projet avant de libérer de l’espace.':err.message==='access'?'Clé refusée ou lecture de la bibliothèque personnelle non autorisée.':'Import interrompu. Vérifiez la connexion à Zotero puis réessayez.');
+        if(!signal.aborted&&!dialog.querySelector('[role=status]').textContent)say('Synchronisation interrompue.');
       }finally{if(!signal.aborted)submit.disabled=false}
     };
   }
@@ -1441,7 +1486,7 @@
   }
 
   function exportProject() {
-    const payload = JSON.stringify(state, null, 2);
+    const payload = JSON.stringify(state,(key,value)=>key==='binding'?undefined:value,2);
     const blob = new Blob([payload], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -1458,6 +1503,8 @@
     try {
       const parsed = JSON.parse(await file.text());
       if (!parsed || !Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)||parsed.nodes.some(n=>typeof n?.id!=='string'||typeof n.title!=='string'||(n.tags&&!Array.isArray(n.tags)))||new Set(parsed.nodes.map(n=>n.id)).size!==parsed.nodes.length||parsed.edges.some(e=>typeof e?.source!=='string'||typeof e?.target!=='string')) throw new Error("Format non reconnu");
+      await zSync?.forget();
+      if(parsed.project?.zSync)delete parsed.project.zSync.binding;
       state = {
         schemaVersion: parsed.schemaVersion || 1,
         project: parsed.project || { name: file.name.replace(/\.json$/i, "") },
@@ -1475,9 +1522,9 @@
     }
   }
 
-  function loadDemo() {
+  async function loadDemo() {
     if (state.nodes.length && !confirm("Remplacer le projet actuel par l’exemple Cognexus ?")) return;
-    resetView();state = demoState();
+    await zSync?.forget();resetView();state = demoState();
     $("projectName").value = state.project.name;
     saveState();
     closeInspector();
