@@ -1,10 +1,10 @@
-const CACHE = "cognexus-v31a";
+const CACHE = "cognexus-v32a";
 const LOCAL_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
-  "./studio.js","./studio.css","./sample.js","./analysis.js","./scene.js","./sources.js",
+  "./sync.js","./studio.js","./studio.css","./sample.js","./analysis.js","./scene.js","./sources.js",
   "./manifest.webmanifest",
   "./icon.svg"
 ];
