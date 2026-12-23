@@ -1,4 +1,4 @@
-const CACHE = "cognexus-pwa-621";
+const CACHE = "cognexus-pwa-622";
 const CDN =
   "https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js";
 const assets = [
@@ -36,9 +36,15 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
-      await cache.addAll(
-        assets.map((path) => new Request(path, { cache: "reload" })),
-      );
+      // Fetch changed assets under a release-specific URL. Keep stable offline keys.
+      const changed = new Set(["./", "./index.html", "./studio.js", "./connections.js", "./vault.js", "./connections.css", "./cognexus-bridge/main.js", "./cognexus-bridge/manifest.json", "./exchange.js"]);
+      await Promise.all(assets.map(async path => {
+        const url = new URL(path, self.registration.scope);
+        if (changed.has(path)) url.searchParams.set("release", CACHE);
+        const response = await fetch(url, { cache: "reload" });
+        if (!response.ok) throw Error(path);
+        await cache.put(new URL(path, self.registration.scope).href, response);
+      }));
       // Keep the main map available even if the optional advanced editor CDN is offline.
       try {
         const response = await fetch(CDN, {
