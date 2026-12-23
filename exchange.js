@@ -62,6 +62,7 @@ window.CXExchange = (() => {
   }
   // ZIP with stored entries for small Open XML packages.
   function zip(files){
+    if(Object.keys(files).length>65535)throw Error("ZIP · 65 535 fichiers maximum");
     const enc=new TextEncoder(), chunks=[], directory=[];
     const int=(n,len=4)=>Array.from({length:len},(_,i)=>(n>>>(8*i))&255);
     let offset=0,size=0;
@@ -72,7 +73,7 @@ window.CXExchange = (() => {
         crc^=b;
         for(let i=0;i<8;i++) crc=(crc>>>1)^((crc&1)?0xedb88320:0);
       }
-      const meta=[20,0,0,0,0,0,0,0,33,0,...int(~crc),...int(bytes.length),...int(bytes.length),...int(name.length,2),0,0];
+      const meta=[20,0,0,8,0,0,0,0,33,0,...int(~crc),...int(bytes.length),...int(bytes.length),...int(name.length,2),0,0];
       const local=new Uint8Array([80,75,3,4,...meta,...name]);
       const central=new Uint8Array([80,75,1,2,20,0,...meta,...Array(10).fill(0),...int(offset),...name]);
       chunks.push(local,bytes); directory.push(central);
@@ -103,5 +104,5 @@ window.CXExchange = (() => {
     }
     download(file,zip(files),mime+kind);
   }
-  return {parse,output,download};
+  return {parse,output,download,zip};
 })();

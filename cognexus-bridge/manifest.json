@@ -1,0 +1,9 @@
+{
+  "id": "cognexus-bridge",
+  "name": "Cognexus Bridge",
+  "version": "6.2.0",
+  "minAppVersion": "1.5.0",
+  "description": "Preview research updates and send personal reading notes back to Cognexus.",
+  "author": "Cognexus",
+  "isDesktopOnly": false
+}

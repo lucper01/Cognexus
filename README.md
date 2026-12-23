@@ -1,6 +1,45 @@
-# Cognexus 5.1
+# Cognexus 6.2
 
 Cognexus cartographie les références d’une bibliothèque Zotero ou d’un fichier RIS, explique leurs relations et permet de préparer des manuscrits. L’application fonctionne dans le navigateur, sans serveur applicatif à configurer.
+
+## Cognexus Bridge
+
+Dans **Connexions**, les exports portent sur la vue active, la bibliothèque, une revue ou l’article ouvert depuis la galaxie. Les échanges avec un coffre utilisent toujours la bibliothèque complète. Le mode démo propose uniquement les téléchargements. Importer des références ou connecter Zotero pour utiliser ses propres données.
+
+### Créer un coffre
+
+1. Choisir le périmètre et télécharger **Coffre ZIP**.
+2. Extraire le dossier `Cognexus` à la racine d’un coffre vide. Éviter d’écraser un coffre existant avec le ZIP.
+3. Ouvrir `Cognexus/00 Accueil.md`. Les notes de publications ont un nom stable dérivé de leur identifiant interne. Le titre reste disponible dans leurs propriétés et dans les liens.
+4. Activer les modules principaux Canvas et Bases dans Obsidian pour ouvrir `Galaxie.canvas` et `Publications.base`. Conserver les chemins d’origine. Les liens sans flèche indiquent les proximités calculées. Les flèches indiquent les citations identifiées dans le corpus.
+
+Les sections dépendent des données disponibles. Les concepts incluent des termes calculés. Les relations théoriques et controverses proviennent des saisies validées dans les revues. Les PDF et les clés de connexion ne sont pas inclus dans le coffre. Les exports contiennent des notes et peuvent inclure des extraits de publications. Vérifier le contenu avant de diffuser un fichier.
+
+### Synchroniser par dossier
+
+Sur navigateur compatible avec la sélection de répertoires en écriture, choisir la racine du coffre puis vérifier les changements avant de les appliquer. Le navigateur demande l’accès au dossier. Cognexus utilise uniquement les chemins prévus sous `Cognexus/`. La déconnexion oublie le dossier dans la session. Les autorisations du site se gèrent dans le navigateur.
+
+L’option automatique fonctionne pendant la session ouverte après un recalcul du réseau, par exemple après une synchronisation Zotero. Elle ignore les fichiers protégés, conflits et retours en attente. Pour récupérer les notes personnelles modifiées dans Obsidian, utiliser **Prévisualiser** et valider la sélection. Aucun serveur ne surveille le coffre quand Cognexus est fermé.
+
+### Installer l’extension
+
+1. Dans **Connexions**, télécharger **Extension 6.2** et décompresser le dossier `cognexus-bridge` dans `.obsidian/plugins/`. Vérifier que `main.js` et `manifest.json` sont directement dans `.obsidian/plugins/cognexus-bridge/`.
+2. Dans Obsidian, activer Cognexus Bridge dans les extensions communautaires. Le code est disponible dans [le dépôt](./cognexus-bridge). Utiliser exclusivement des paquets de confiance.
+3. Dans Cognexus, télécharger **Paquet complet**. Dans la palette de commandes d’Obsidian, lancer **Cognexus Bridge · Importer un paquet et prévisualiser**, sélectionner le JSON puis vérifier et appliquer les changements.
+4. Écrire sous **Notes personnelles** à la fin d’une publication. Depuis la palette, choisir **Exporter les notes vers Cognexus**. Charger le fichier `Cognexus/Retour-….json` dans **Lire le retour** puis valider les notes à intégrer aux fiches de lecture.
+5. Renvoyer un paquet actualisé pour confirmer le nouvel état commun. La commande **Historique des échanges** liste les dernières opérations du plugin.
+
+Un coffre lié correspond à un projet. Pour changer d’appareil, restaurer le projet JSON Cognexus déjà lié afin de conserver les identifiants. Le plugin utilise un échange manuel de fichiers et fonctionne sans serveur local. La disponibilité du sélecteur de fichiers dépend du système.
+
+### Conflits et conservation
+
+Les champs générés, les propriétés et le marqueur de synchronisation doivent rester intacts. Toute modification de ces zones protège le fichier contre sa réécriture. Les ajouts personnels sous le dernier titre sont comparés à la dernière version commune par empreinte SHA-256. Si les deux versions changent, l’aperçu permet de les comparer. Dans l’extension, remplacer la version locale nécessite une sélection explicite. Les fichiers supprimés du corpus ne sont jamais effacés du coffre. Un déplacement manuel peut conduire à une nouvelle fiche au chemin d’origine. En cas d’interruption, relancer la prévisualisation. Conserver une sauvegarde indépendante du coffre avant un premier échange.
+
+### Autres connexions
+
+Zotero conserve sa synchronisation existante. Les autres passerelles fonctionnent par fichiers. Notion reçoit un CSV, Overleaf un BibTeX, Quarto un ZIP avec document et bibliographie, Logseq un dossier de pages Markdown. Le bouton Google Drive télécharge une sauvegarde JSON complète à déposer manuellement. Aucun accès aux comptes de ces services n’est demandé.
+
+Les tests `node bridge.test.cjs` et `node research.test.cjs` utilisent des données synthétiques et des interfaces simulées sous Node 22 ou supérieur.
 
 ## Réaliser une revue
 
