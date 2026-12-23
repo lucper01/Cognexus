@@ -247,7 +247,7 @@ window.CXConnections=(()=>{
       automatic=$("Auto").checked;
       report(automatic?"Auto ON":"Auto OFF");
     };
-    $("Return").onchange=()=>run(async()=>{if($("Return").files[0])await preview(JSON.parse(await $("Return").files[0].text()))});
+    if($("Return"))$("Return").onchange=()=>run(async()=>{if($("Return").files[0])await preview(JSON.parse(await $("Return").files[0].text()))});
     d.onclick=ev=>{const b=ev.target.closest("[data-conn]");if(b)return run(()=>action(b.dataset.conn))};
     d.oncancel=ev=>{ev.preventDefault();run(()=>action("close"))};
     d.onclose=()=>{d.remove();if(dirty)reload()};

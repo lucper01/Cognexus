@@ -97,5 +97,8 @@ const path=CXVault.path(papers[0]);
   await click("disconnect");
   state.nodes[0].title="After disconnect";await CXConnections.auto(ctx);
   assert.doesNotMatch(store.get(path),/After disconnect/);
+  dialog.querySelector=s=>["#cnReturn","#cnAuto"].includes(s)?null:el(s);
+  await CXConnections({...ctx,demo:true});
+  assert.match(dialog.innerHTML,/Coffre ZIP/);
   console.log("Folder preview, updates, auto and disconnect passed");
 })().catch(err=>{console.error(err);process.exitCode=1});
