@@ -87,7 +87,7 @@ window.CXConnections=(()=>{
       if(!ids.length)throw Error(t("Sélection vide","Empty selection"));
       return CXVault.build(data,ids,cfg.uid);
     }
-    d.innerHTML=`<header><div><small>COGNEXUS 6.2 · ${demo?"DÉMO":e(project.name)}</small><h2>${t("Connexions","Connections")}</h2></div>${btn("close",t("Fermer","Close"))}</header>
+    d.innerHTML=`<header><div><small>COGNEXUS 10.0 β · ${demo?"DÉMO":e(project.name)}</small><h2>${t("Connexions","Connections")}</h2></div>${btn("close",t("Fermer","Close"))}</header>
       <div id="cnStatus" role="status"></div><section>
       <div class="cnGrid"><div>
       ${card("Obsidian",`<label>${t("Périmètre des exports","Export scope")}<select id="cnScope">${scopes.map((s,i)=>`<option value="${i}" ${i===(one==null?1:scopes.length-1)?"selected":""}>${e(s.name)} · ${s.ids.length}</option>`).join("")}</select></label>

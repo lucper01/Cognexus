@@ -17,6 +17,7 @@ jobs:
           node-version: 22
       - run: node tests/atlas.cjs
       - run: node tests/session.cjs
+      - run: node tests/cache.cjs
       - run: npm install --no-save --ignore-scripts playwright@1.55.1
       - run: npx playwright install --with-deps chromium
       - run: |

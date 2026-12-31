@@ -1,6 +1,45 @@
-# Cognexus 6.2
+# Cognexus 10.0 · Bêta
 
-Cognexus cartographie les références d’une bibliothèque Zotero ou d’un fichier RIS, explique leurs relations et permet de préparer des manuscrits. L’application fonctionne dans le navigateur, sans serveur applicatif à configurer.
+Cognexus relie des idées, des documents et des publications sur une carte interactive. Créez une carte sans compte ou connectez une bibliothèque Zotero. L’interface est disponible en français et en anglais.
+
+## Essayer la bêta
+
+[Télécharger la branche complète](https://github.com/lucper01/Cognexus/archive/refs/heads/cognexus-10-beta.zip). Extrayez le dossier et ouvrez `index.html`. Pour l’installation hors connexion et les fonctions qui nécessitent un serveur local, exécutez `python -m http.server 8000 --bind 127.0.0.1` dans le dossier, puis ouvrez [Cognexus en local](http://127.0.0.1:8000/). Le stockage du navigateur dépend de l’adresse utilisée. Exportez votre projet avant de changer d’adresse.
+
+Dans **Créer une carte**, essayez Arts, Jardin ou Ville, ou saisissez une idée par ligne. Le titre suffit. Des mots-clés partagés aident à relier des éléments dont les titres sont différents.
+
+```text
+Gare | train, bus
+Centre | bus, vélo
+Parc | vélo, marche
+Université | train, vélo
+```
+
+Le format complet est `Titre | mots-clés | auteur | année`. Les fichiers TXT, CSV, TSV, RIS et BibTeX sont acceptés par cet import jusqu’à 10 Mo. Utilisez une colonne titre ou title en CSV. La prévisualisation indique les ajouts disponibles. L’import complète le projet local et quitte la démonstration. La comparaison des doublons repose sur le DOI lorsqu’il est disponible, sinon sur les champs de la notice.
+
+**Partager l’outil** envoie uniquement un lien. La carte et les données locales restent sur l’appareil. Les exports de projet, eux, contiennent vos notes et vos réglages. Vérifiez-les avant toute transmission.
+
+## Comparer les cartes
+
+Galaxie reste la vue initiale. **Comparer les cartes** propose six dispositions supplémentaires et un filtre par type de relation. Sélectionnez une référence avant d’ouvrir Orbites pour la placer au centre. Les distances y correspondent au nombre de liens parcourus sans tenir compte de leur direction. La vue Citations reste adaptée aux relations orientées.
+
+![Six dispositions sur les 72 références de démonstration](atlas-preview.svg)
+
+Les aperçus affichent jusqu’à 600 éléments par page et 3 000 traits. La carte ouverte utilise la sélection complète. La couleur des aperçus correspond aux communautés calculées sur le réseau général. Les filtres de liens s’appliquent à Galaxie et aux six nouvelles vues. Une vue mémorisée conserve les identifiants visibles, la disposition, le filtre de relation et la sélection centrale. Les contenus et les scores sont recalculés à la réouverture.
+
+## Atelier
+
+- **Découverte** repère les DOI cités absents du projet. Le classement combine fréquence locale et nombre de groupes citants. Les nœuds translucides sont des suggestions. La résolution par Crossref transmet le DOI sélectionné. L’ajout à Zotero exige une confirmation et une clé autorisée.
+- **Comparaison** affiche les champs et les sources PaperDNA des rapports inclus dans la revue active, ainsi que les comparaisons renseignées dans DebateMap. Une case vide indique une information à documenter.
+- **Sélection** produit un diagramme simplifié inspiré de PRISMA et un journal en CSV. Les codes 0 à 8 correspondent respectivement à titre, résumé, texte intégral, inclusion, doublon, exclusion au titre, exclusion au résumé, exclusion au texte intégral et texte non obtenu. Les rapports multiples d’une étude restent distincts.
+- **Effets** exporte les estimations, erreurs standards et variances avec l’identifiant d’étude et la provenance. Contrôlez les unités, les dépendances et la direction des effets avant toute estimation combinée.
+- **Rédaction** associe les paragraphes aux notices incluses et impose un emplacement dans la source. Vérifiez chaque assertion. Le document Word est une trame de travail. L’archive comprend Quarto, LaTeX pour XeLaTeX, BibTeX et la table de provenance. Contrôlez les métadonnées et le style de citation avant publication.
+- **Veille** conserve les recherches localement. Une actualisation interroge Crossref sur les 40 notices les plus récentes de la requête. L’activation quotidienne est propre au navigateur. Elle requiert une application ouverte et visible, avec une connexion. La liste est limitée à 120 résultats par requête et 3 000 DOI déjà vus. La couverture dépend de Crossref.
+
+## Vérifier la branche
+
+Exécutez `node tests/atlas.cjs`, `node tests/session.cjs` et `node tests/cache.cjs` avec Node 22 ou supérieur. Ces tests exercent les calculs, les contrôleurs avec une interface simulée et la stratégie du cache. Le scénario Playwright distinct `tests/browser.cjs` nécessite Chromium et un serveur local sur le port 8765. La planche comparative se régénère avec `node tests/preview.cjs`.
+
 
 ## Cognexus Bridge
 

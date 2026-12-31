@@ -1378,7 +1378,8 @@ window.CXStudio = function (B) {
         await save(s=>{for(const n of pending)s.nodes.push({...n,id:"article_"+crypto.randomUUID()})});
         pending=[];close();filter={};scoped=false;relation="";view=0;return reload();
       case "share":{
-        const url=new URL("./",location.href).href;
+        const url=location.protocol==="https:"&&location.hostname.endsWith(".github.io")
+          ?new URL("./",location.href).href:"https://github.com/lucper01/Cognexus/tree/cognexus-10-beta";
         if(navigator.share)try{await navigator.share({title:"Cognexus",url});return}catch(err){if(err.name==="AbortError")return}
         dialog(t("Partager Cognexus","Share Cognexus"),'<p>'+t("Seule l’adresse de l’application est partagée. Votre projet reste local.","Only the app address is shared. Your project stays local.")+'</p><input readonly id="cxAddress" value="'+esc(url)+'">'+button("copyURL",t("Copier","Copy")));return;
       }
