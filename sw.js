@@ -1,4 +1,4 @@
-const CACHE = "cognexus-pwa-623";
+const CACHE = "cognexus-pwa-1000-dev1";
 const CDN =
   "https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js";
 const assets = [
@@ -37,7 +37,7 @@ self.addEventListener("install", (event) => {
     (async () => {
       const cache = await caches.open(CACHE);
       // Fetch changed assets under a release-specific URL. Keep stable offline keys.
-      const changed = new Set(["./", "./index.html", "./studio.js", "./connections.js", "./vault.js", "./connections.css", "./cognexus-bridge/main.js", "./cognexus-bridge/manifest.json", "./exchange.js"]);
+      const changed = new Set(["./app.js", "./", "./index.html", "./studio.js", "./connections.js", "./vault.js", "./connections.css", "./cognexus-bridge/main.js", "./cognexus-bridge/manifest.json", "./exchange.js"]);
       await Promise.all(assets.map(async path => {
         const url = new URL(path, self.registration.scope);
         if (changed.has(path)) url.searchParams.set("release", CACHE);
