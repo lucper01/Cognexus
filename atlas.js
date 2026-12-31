@@ -2,7 +2,7 @@ window.CXAtlas=(()=>{
   const tau=Math.PI*2;
   const labels=t=>[
     [t("Orbites","Orbits"),t("Anneaux par distance à la sélection. Les éléments inaccessibles restent à part.","Rings by distance to selection. Disconnected items sit apart.")],
-    [t("Archipels","Islands"),t("Une île par composante connectée, isolés à droite.","One island per connected component, isolates on the right.")],
+    [t("Archipels","Islands"),t("Îles par communauté et composante, isolés à droite.","Islands by community and component, isolates on the right.")],
     [t("Couronne","Crown"),t("Communautés en secteurs, passerelles au centre des regards.","Communities in sectors. Chords reveal bridges.")],
     [t("Spirale du temps","Time spiral"),t("Du plus ancien au plus récent, par rang. Dates inconnues à droite.","Oldest to newest by rank. Unknown dates on the right.")],
     [t("Métro","Metro"),t("Une ligne par communauté, une colonne par année. ? = date inconnue.","One lane per community, one column per year. ? = unknown date.")],
@@ -36,7 +36,15 @@ window.CXAtlas=(()=>{
       side(ids.filter(i=>!seen.has(i)),r+155);
     }else if(mode===9){
       const parts=[];
-      for(const i of sorted)if(adj[i].size&&!seen.has(i))parts.push(traverse(i,seen).flat());
+      for(const i of sorted)if(adj[i].size&&!seen.has(i)){
+        const islands=new Map();
+        for(const v of traverse(i,seen).flat()){
+          const k=row(v).cluster;
+          if(!islands.has(k))islands.set(k,[]);
+          islands.get(k).push(v);
+        }
+        for(const island of islands.values())parts.push(island.sort(rank));
+      }
       const width=210*Math.sqrt(p.length);
       let x=0,y=0,h=0,right=0;
       for(const list of parts.sort((a,b)=>b.length-a.length)){
@@ -82,7 +90,7 @@ window.CXAtlas=(()=>{
     for(const {x,y} of p){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y)}
     const scale=Math.min(300/(right-left||1),174/(bottom-top||1));
     const xy=p.map(n=>[160+(n.x-(right+left)/2)*scale,97+(n.y-(bottom+top)/2)*scale].map(Math.round));
-    return '<svg viewBox="0 0 320 194" aria-hidden="true"><path stroke="#879bd4" stroke-opacity=".44" stroke-width=".8" fill="none" d="'+edges.slice(0,3000).map(e=>"M"+xy[e.a]+"L"+xy[e.b]).join("")+'"/>'+p.map((n,i)=>'<circle cx="'+xy[i][0]+'" cy="'+xy[i][1]+'" r="'+Math.max(1.2,Math.min(6,n.r*scale*.9))+'" fill="'+n.color+'"/>').join("")+'</svg>';
+    return '<svg viewBox="0 0 320 194" aria-hidden="true"><path stroke="#879bd4" stroke-opacity=".44" stroke-width=".8" fill="none" d="'+edges.slice(0,3000).map(e=>"M"+xy[e.a]+"L"+xy[e.b]).join("")+'"/>'+p.map((n,i)=>'<circle cx="'+xy[i][0]+'" cy="'+xy[i][1]+'" r="'+Math.max(1.6,Math.min(6,n.r*scale*.9))+'" fill="'+n.color+'"/>').join("")+'</svg>';
   }
   function parse(text,format){
     if(format!=="txt")return CXExchange.parse(text,format);

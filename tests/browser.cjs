@@ -12,9 +12,9 @@ try{for(const width of [1340,390]){
  for(let i=8;i<14;i++){await page.click('.cxChoice[data-v="'+i+'"]');console.log(width,await page.innerText('#cxTitle'));await nav('gallery')}
  await page.click('#cxDialog [data-a=close]');await nav('share');assert.equal(await page.inputValue('#cxAddress'),'http://127.0.0.1:8765/');await page.click('#cxDialog [data-a=close]');
  await nav('start');await page.fill('#cxPaste','Jazz | musique, improvisation\nThéâtre | improvisation\nOpéra | musique, théâtre\n東京の庭 | 植物\n植物園 | 植物\nJazz | musique, improvisation');
- await click('checkPaste');await click('appendMap');await page.waitForSelector('#cxTitle h2');console.log(await page.innerText('#cxTitle'));await page.reload();await page.waitForSelector('#cxTitle h2');assert.match(await page.innerText('#cxTitle'),/5 (articles|références)/);
+ await click('checkPaste');await click('appendMap');await page.waitForSelector('#cxTitle h2');console.log(await page.innerText('#cxTitle'));await page.reload();await page.waitForSelector('#cxTitle h2');assert.match(await page.innerText('#cxTitle'),/5 (articles|références|éléments)/);
  await nav('lab');await page.click('[data-l=tab][data-id="5"]');await page.fill('#labQuery','arts');await page.click('[data-l=rule]');await page.waitForSelector('[data-l=poll]');await page.click('[data-l=close]');
- await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));await page.context().setOffline(true);await page.reload();await page.waitForSelector('#cxTitle h2');await nav('gallery');assert.equal(await page.locator('.cxChoice').count(),6);
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:30000});await page.context().setOffline(true);await page.reload();await page.waitForSelector('#cxTitle h2');await nav('gallery');assert.equal(await page.locator('.cxChoice').count(),6);
  assert.deepEqual(errors,[]);await page.close();
 }}finally{await browser.close()}
 })();

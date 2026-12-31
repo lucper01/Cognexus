@@ -140,7 +140,7 @@ window.CXStudio = function (B) {
     document.body.classList.add("cx-active");
     document.documentElement.lang = en ? "en" : "fr";
     root.className = prefs.dark ? "" : "light";
-    root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>10.0 β</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un article, un auteur, un DOI…", "Search papers, authors, DOI…")}">${button("install", "↓ " + t("Installer", "Install"), "", "cxInstall")}${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
+    root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>10.0 β</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un titre, un mot-clé, un auteur…", "Find titles, keywords, authors…")}">${button("install", "↓ " + t("Installer", "Install"), "", "cxInstall")}${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
  <div id="cxBody"><div id="cxNav">${button("start","<b>＋</b>"+t("Créer une carte","Create a map"))}${button("gallery","<b>◌</b>"+t("Comparer les cartes","Compare maps"))}${button("lab","<b>✧</b>"+t("Atelier","Workspace"))}${button("share","<b>↗</b>"+t("Partager l’outil","Share the app"))}${button("connections","<b>↔</b>"+t("Connexions","Connections"))}<small>${t("SYNTHÈSE", "SYNTHESIS")}</small>${button("research", "<b>◈</b>EvidenceFlow", 0, "cxResearch")}${button("research","<b>⊞</b>PaperDNA",1)}${button("research","<b>◇</b>DebateMap",2)}${button("research","<b>✓</b>RepliCheck",3)}${button("research","<b>⌘</b>TheoryTree",4)}
  <small>${t("EXPLORER", "EXPLORE")}</small>${join(names().map((s, i) => button("view", `<b>${["✧", "◎", "⠿", "↦", "⤷", "♧", "▦", "▱","◉","⁙","◯","◎","≋","✳"][i]}</b>${s}`, i)))}
  <small>${t("RECHERCHE", "RESEARCH")}</small>${button("discover", "✴　" + t("Découvrir", "Discover"))}${button("stats", "▥　" + t("Indicateurs", "Analytics"))}${button("spaces", "▤　" + t("Manuscrits", "Manuscripts"))}${button("settings", "☷　" + t("Réglages", "Settings"))}</div>
@@ -155,6 +155,14 @@ window.CXStudio = function (B) {
       plus: "Zoom +",
     }))
       root.querySelector("[data-a=" + a + "]").setAttribute("aria-label", name);
+    root.querySelector(".cxMenu").setAttribute("aria-controls","cxNav");
+    root.querySelector(".cxMenu").setAttribute("aria-expanded","false");
+    root.onkeydown=ev=>{
+      if(ev.key==="Escape"&&root.classList.contains("open")){
+        root.classList.remove("open");
+        const menu=root.querySelector(".cxMenu");menu.setAttribute("aria-expanded","false");menu.focus();
+      }
+    };
     scene = CXScene($("cxHost"), (n) => {
       if (!ready) return;
       if (!n) return panelOff();
@@ -553,7 +561,7 @@ window.CXStudio = function (B) {
     B.syncStatus?.();
     const filtered = scoped || Object.keys(filter).length;
     $("cxTitle").innerHTML =
-      `<div><small>${demo ? t("DÉMO · SENSEATLAS", "DEMO · SENSEATLAS") : filtered ? t("SÉLECTION", "SELECTION") : t("BIBLIOTHÈQUE GLOBALE", "GLOBAL LIBRARY")}</small><h2>${names()[view]} ${esc(title)}</h2><span>${points.length} ${view === 5 ? names()[5] : view === 7 ? names()[7] : !filter.articles && papers.some((n) => !onlyArticle(n)) ? (points.length === 1 ? t("référence", "reference") : t("références", "references")) : points.length === 1 ? t("article", "paper") : t("articles", "papers")} · ${edges.length} ${edges.length === 1 ? t("lien", "link") : t("liens", "links")}</span></div><div>${button(demo?"start":"gallery",demo?t("＋ Créer","＋ Create"):t("Cartes","Maps"))}${filtered ? button("all", t("Tout voir", "Show all")) : ""}${button("filters", t("Filtres", "Filters"))}${view === 7 ? button("folders", t("Sélection", "Select")) : ""}</div>`;
+      `<div><small>${demo ? t("DÉMO · SENSEATLAS", "DEMO · SENSEATLAS") : filtered ? t("SÉLECTION", "SELECTION") : t("BIBLIOTHÈQUE GLOBALE", "GLOBAL LIBRARY")}</small><h2>${names()[view]} ${esc(title)}</h2><span>${points.length} ${view === 5 ? names()[5] : view === 7 ? names()[7] : papers.some(n=>n.source==="TXT") ? t("éléments","items") : !filter.articles && papers.some((n) => !onlyArticle(n)) ? (points.length === 1 ? t("référence", "reference") : t("références", "references")) : points.length === 1 ? t("article", "paper") : t("articles", "papers")} · ${edges.length} ${edges.length === 1 ? t("lien", "link") : t("liens", "links")}</span></div><div>${button(demo?"start":"gallery",demo?t("＋ Créer","＋ Create"):t("Cartes","Maps"))}${filtered ? button("all", t("Tout voir", "Show all")) : ""}${button("filters", t("Filtres", "Filters"))}${view === 7 ? button("folders", t("Sélection", "Select")) : ""}</div>`;
     if (!points.length)
       $("cxTitle").firstChild.append(
         t(" · Aucune donnée disponible", " · No data available"),
@@ -1270,12 +1278,14 @@ window.CXStudio = function (B) {
     );
     window.CXInstall?.refresh();
   }
+  const mapField=()=>demo?"sampleMaps10":"maps10";
+  const savedMaps=()=>project()[mapField()]||[];
   function gallery(){
     const ids=visible.slice(galleryPage*600,galleryPage*600+600);
     const index=new Map(ids.map((id,i)=>[id,i]));
     const lines=links.filter(e=>match(e)&&index.has(e.a)&&index.has(e.b)).map(e=>({a:index.get(e.a),b:index.get(e.b)}));
     const cards=CXAtlas.labels(t).map(([name,hint],j)=>{
-      const p=ids.map(i=>({i,r:9+Math.min(16,3*Math.sqrt(rows[i].links.length)),color:color(rows[i].cluster)}));
+      const p=ids.map(i=>({i,label:short(i),r:9+Math.min(16,3*Math.sqrt(rows[i].links.length)),color:color(rows[i].cluster)}));
       CXAtlas.layout(j+8,p,lines,rows,focus);
       return button("view",CXAtlas.preview(p,lines)+"<strong>"+esc(name)+"</strong><small>"+esc(hint)+"</small>",8+j,"cxChoice");
     });
@@ -1286,6 +1296,8 @@ window.CXStudio = function (B) {
       <p>${ids.length} / ${visible.length} · ${lines.length} ${t("liens","links")} · ${t("Couleurs par communauté du réseau complet","Colours by full network community")}</p>
       ${visible.length>600?button("pageMaps","‹",Math.max(0,galleryPage-1))+t(" Aperçu par lots de 600 "," Preview by batches of 600 ")+button("pageMaps","›",Math.min(Math.ceil(visible.length/600)-1,galleryPage+1)):""}
       ${button("view","✧ "+names()[0],0,"cxHot")} ${button("start","＋ "+t("Créer","Create"))} ${button("share",t("Partager l’outil","Share app"))}
+      ${button("keepView",t("Mémoriser la vue active","Save active view"))}
+      ${savedMaps().map((m,k)=>'<div>'+button("recallView",esc(m.name)+" · "+m.ids.length,k)+button("forgetView","×",k)+'</div>').join("")}
       <div class="cxChoices">${cards.join("")}</div>`);
     $("cxRelation").onchange=e=>{relation=e.target.value;if(view!==0&&view<8)view=0;draw();gallery()};
   }
@@ -1293,6 +1305,7 @@ window.CXStudio = function (B) {
     pending=[];
     dialog(t("Créer une carte","Create a map"),`
     <p>${t("Collez un titre ou une idée par ligne. Ajoutez si besoin des mots-clés, un auteur et une année séparés par des barres verticales.","Paste one title or idea per line. Optionally add tags, an author and a year separated by vertical bars.")}</p>
+    <p>${t("Essayer un exemple","Try an example")} · ${button("example",t("Arts","Arts"),0)}${button("example",t("Jardin","Garden"),1)}${button("example",t("Ville","City"),2)}</p>
     <textarea id="cxPaste" rows="6" aria-label="Texte / Text" placeholder="${t("Jazz | musique, improvisation&#10;Théâtre | improvisation&#10;Opéra | musique, théâtre","Jazz | music, improvisation&#10;Theatre | improvisation&#10;Opera | music, theatre")}"></textarea>
     ${button("checkPaste",t("Prévisualiser","Preview"),"","cxHot")}
     <p>TXT · CSV · TSV · BibTeX · RIS</p><input id="cxLocal" type="file" accept=".txt,.csv,.tsv,.bib,.bibtex,.ris">
@@ -1321,6 +1334,7 @@ window.CXStudio = function (B) {
       "open",
       a === "menu" && !root.classList.contains("open"),
     );
+    root.querySelector(".cxMenu").setAttribute("aria-expanded",String(root.classList.contains("open")));
     if (a === "menu") return;
     if (a === "install") {
       close();
@@ -1332,10 +1346,32 @@ window.CXStudio = function (B) {
     )
       return;
     switch (a) {
+      case "keepView":{
+        const name=prompt(t("Nom de la vue","View name"),names()[view])?.trim();
+        if(!name)return;
+        const m={name,view,relation,focus:papers[focus]?.id,ids:visible.map(i=>papers[i].id)};
+        await save(s=>(s.project[mapField()]??=[]).push(m));return gallery();
+      }
+      case "recallView":{
+        const m=savedMaps()[i];
+        view=names()[m.view]?m.view:0;relation=Object.hasOwn(criteria(),m.relation)?m.relation:"";
+        focus=papers.findIndex(p=>p.id===m.focus);
+        filter={reviewIds:new Set(m.ids)};scoped=false;close();draw();return;
+      }
+      case "forgetView":
+        if(confirm(t("Oublier cette vue ?","Forget view?"))){await save(s=>s.project[mapField()].splice(i,1));gallery()}return;
       case "gallery":galleryPage=0;panelOff();return gallery();
       case "pageMaps":galleryPage=i;return gallery();
       case "clearRelation":relation="";return draw();
       case "start":return startMap();
+      case "example":{
+        const examples=[
+          t("Jazz | scène, improvisation; musique/Opéra | scène, musique, voix/Théâtre | scène, improvisation/Chorale | voix, musique/Danse | scène, mouvement/Cinéma | mouvement, image/Photographie | image","Jazz | stage, improvisation, music/Opera | stage, music, voice/Theatre | stage, improvisation/Choir | voice, music/Dance | stage, motion/Cinema | motion, image/Photography | image"),
+          t("Potager | compost, eau/Composteur | compost, déchets/Paillage | sol, eau/Mare | eau, biodiversité/Haie | oiseaux, biodiversité/Nichoir | oiseaux/Sol vivant | sol, compost","Vegetables | compost, water/Composter | compost, waste/Mulch | soil, water/Pond | water, biodiversity/Hedge | birds, biodiversity/Nest box | birds/Living soil | soil, compost"),
+          t("Gare | train, bus/Centre | bus, vélo/Parc | vélo, marche/Université | train, vélo/Quai | marche, bateau/Port | bateau, train","Station | train, bus/Centre | bus, bicycle/Park | bicycle, walking/University | train, bicycle/Quay | walking, boat/Port | boat, train")
+        ];
+        $("cxPaste").value=examples[i].split("/").join("\n");return checkPaste($("cxPaste").value,"txt");
+      }
       case "checkPaste":return checkPaste($("cxPaste").value,"txt");
       case "appendMap":
         if(!pending.length)return;
@@ -1396,6 +1432,7 @@ window.CXStudio = function (B) {
         draw();
         break;
       case "all":
+        relation="";
         close();
         panelOff();
         filter = {};
