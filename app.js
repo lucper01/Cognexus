@@ -1121,6 +1121,14 @@
     $("cancelEdgeBtn").addEventListener("click", () => $("edgeDialog").close());
     $("edgeForm").addEventListener("submit", saveEdgeFromForm);
     $("layoutBtn").addEventListener("click", runLayout);
+    const layoutChoice=document.createElement('select');
+    layoutChoice.id='cxLayoutChoice';layoutChoice.setAttribute('aria-label','Disposition de la carte');
+    layoutChoice.style.cssText='max-width:100%;min-height:36px;background:var(--panel,#172033);color:inherit;border:1px solid #778399;border-radius:8px;padding:5px';
+    for(const [value,label] of [['galaxy','Galaxie'],['radial','Radiale'],['timeline','Chronologique'],['hierarchy','Hiérarchique'],['themes','Thématique'],['constellation','Constellations par degré'],['grid','Grille']]){
+      const option=document.createElement('option');option.value=value;option.textContent=label;layoutChoice.append(option);
+    }
+    document.querySelector('.graph-toolbar').append(layoutChoice);
+    layoutChoice.addEventListener('change',runLayout);
     $("fitBtn").addEventListener("click", () => cy?.fit(cy.elements().not('.filtered'), 60));
     $("allTypesBtn").addEventListener("click", () => {
       activeTypes = new Set(Object.keys(TYPES));
@@ -1397,6 +1405,35 @@
     if (!cy || !cy.nodes().not('.filtered').length) return;
     cy.resize();
     const visible=cy.elements().not('.filtered');
+    const choice=document.getElementById('cxLayoutChoice')?.value || 'galaxy';
+    if(choice!=='galaxy'){
+      const nodes=visible.nodes(), records=new Map(state.nodes.map(n=>[n.id,n]));
+      if(choice==='timeline'||choice==='themes'||choice==='constellation'){
+        const groups=new Map();
+        nodes.forEach(n=>{
+          const record=records.get(n.id())||{};
+          const key=choice==='timeline'?String(yearOf(record)||'Sans date'):choice==='themes'?(record.tags?.[0]||'Sans thème'):String(n.degree());
+          if(!groups.has(key))groups.set(key,[]);
+          groups.get(key).push(n);
+        });
+        const ordered=[...groups].sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
+        cy.batch(()=>{
+          let offset=0;
+          ordered.forEach(([key,group],i)=>{
+            group.sort((a,b)=>a.id().localeCompare(b.id()));
+            const radius=110*Math.sqrt(group.length);
+            group.forEach((n,j)=>{
+              const angle=j*2.399963, r=100*Math.sqrt(j);
+              n.position(choice==='timeline'?{x:i*260,y:j*130}:choice==='themes'?{x:offset+radius+r*Math.cos(angle),y:radius+r*Math.sin(angle)}:{x:offset+radius+r*Math.cos(angle),y:radius+r*Math.sin(angle)});
+            });
+            offset+=radius*2+180;
+          });
+        });
+      }else{
+        visible.layout({name:choice==='radial'?'concentric':choice==='hierarchy'?'breadthfirst':'grid',animate:false,fit:false,padding:45,avoidOverlap:true,concentric:n=>n.degree(),levelWidth:()=>2}).run();
+      }
+      cy.fit(visible,48);return;
+    }
     if(mode==='collection'){
       visible.layout({name:'breadthfirst',directed:false,roots:visible.nodes().filter(n=>!n.outgoers('edge').not('.filtered').length),padding:35,spacingFactor:1.15,fit:false}).run();
       cy.fit(visible,48);return;
