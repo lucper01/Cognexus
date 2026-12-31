@@ -1,0 +1,33 @@
+name: Cognexus validation
+on:
+  push:
+    branches: [feature/cognexus-10]
+  pull_request:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: find . -name '*.js' -not -path './.git/*' -print0 | xargs -0 -n1 node --check
+      - name: Install browser
+        run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Browser smoke test
+        run: |
+          python3 -m http.server 8080 >/tmp/cognexus-server.log 2>&1 &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          const browser=await chromium.launch();
+          try {
+            const page=await browser.newPage();
+            const errors=[];
+            page.on('pageerror',e=>errors.push(e.message));
+            await page.goto('http://localhost:8080',{waitUntil:'networkidle'});
+            await page.waitForSelector('#cxHost, #cy');
+            if(errors.length) throw Error(errors.join('\n'));
+            console.log('Initial application load passed');
+          } finally {await browser.close();}
+          JS
