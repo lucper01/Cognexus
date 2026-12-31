@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Cognexus",
   "short_name": "Cognexus",
-  "description": "Cartographie interactive de votre bibliothèque scientifique Zotero.",
+  "description": "Cartes interactives pour explorer vos idées, documents et bibliographies.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

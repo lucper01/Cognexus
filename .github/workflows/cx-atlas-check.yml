@@ -1,0 +1,26 @@
+name: Cognexus Atlas verification
+on:
+  push:
+    branches: [cognexus-10-beta]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tests/atlas.cjs
+      - run: node tests/session.cjs
+      - run: node tests/cache.cjs
+      - run: npm install --no-save --ignore-scripts playwright@1.55.1
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 &
+          sleep 1
+          node tests/browser.cjs

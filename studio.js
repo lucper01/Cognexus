@@ -5,7 +5,7 @@ window.CXStudio = function (B) {
     back = document.createElement("button");
   root.id = "cx";
   back.id = "cxBack";
-  back.textContent = "✦ Cognexus 6.2";
+  back.textContent = "✦ Cognexus 10.0 β";
   document.body.append(root, back);
   let en = localStorage.cxLanguage === "en",
     view = 0,
@@ -64,6 +64,7 @@ window.CXStudio = function (B) {
     t("Auteurs", "Authors"),
     t("Matrice", "Heatmap"),
     t("Dossiers", "Collections"),
+    ...CXAtlas.labels(t).map(x=>x[0]),
   ];
   const criteria = () => ({
     cite: t("Citation directe", "Direct citation"),
@@ -78,6 +79,8 @@ window.CXStudio = function (B) {
     manual: t("Lien explicite", "Explicit link"),
     archived: t("Couplage archivé", "Archived coupling"),
   });
+  let relation="", pending=[], galleryPage=0;
+  const match=e=>!relation||!!e.features[relation];
   let prefs = {
     dark: true,
     size: 1,
@@ -137,9 +140,9 @@ window.CXStudio = function (B) {
     document.body.classList.add("cx-active");
     document.documentElement.lang = en ? "en" : "fr";
     root.className = prefs.dark ? "" : "light";
-    root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>6.2</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un article, un auteur, un DOI…", "Search papers, authors, DOI…")}">${button("install", "↓ " + t("Installer", "Install"), "", "cxInstall")}${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
- <div id="cxBody"><div id="cxNav">${button("connections","<b>↔</b>"+t("Connexions","Connections"))}<small>${t("SYNTHÈSE", "SYNTHESIS")}</small>${button("research", "<b>◈</b>EvidenceFlow", 0, "cxResearch")}${button("research","<b>⊞</b>PaperDNA",1)}${button("research","<b>◇</b>DebateMap",2)}${button("research","<b>✓</b>RepliCheck",3)}${button("research","<b>⌘</b>TheoryTree",4)}
- <small>${t("EXPLORER", "EXPLORE")}</small>${join(names().map((s, i) => button("view", `<b>${["✧", "◎", "⠿", "↦", "⤷", "♧", "▦", "▱"][i]}</b>${s}`, i)))}
+    root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>10.0 β</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un titre, un mot-clé, un auteur…", "Find titles, keywords, authors…")}">${button("install", "↓ " + t("Installer", "Install"), "", "cxInstall")}${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
+ <div id="cxBody"><div id="cxNav">${button("start","<b>＋</b>"+t("Créer une carte","Create a map"))}${button("gallery","<b>◌</b>"+t("Comparer les cartes","Compare maps"))}${button("lab","<b>✧</b>"+t("Atelier","Workspace"))}${button("share","<b>↗</b>"+t("Partager l’outil","Share the app"))}${button("connections","<b>↔</b>"+t("Connexions","Connections"))}<small>${t("SYNTHÈSE", "SYNTHESIS")}</small>${button("research", "<b>◈</b>EvidenceFlow", 0, "cxResearch")}${button("research","<b>⊞</b>PaperDNA",1)}${button("research","<b>◇</b>DebateMap",2)}${button("research","<b>✓</b>RepliCheck",3)}${button("research","<b>⌘</b>TheoryTree",4)}
+ <small>${t("EXPLORER", "EXPLORE")}</small>${join(names().map((s, i) => button("view", `<b>${["✧", "◎", "⠿", "↦", "⤷", "♧", "▦", "▱","◉","⁙","◯","◎","≋","✳"][i]}</b>${s}`, i)))}
  <small>${t("RECHERCHE", "RESEARCH")}</small>${button("discover", "✴　" + t("Découvrir", "Discover"))}${button("stats", "▥　" + t("Indicateurs", "Analytics"))}${button("spaces", "▤　" + t("Manuscrits", "Manuscripts"))}${button("settings", "☷　" + t("Réglages", "Settings"))}</div>
  <div id="cxMain"><div id="cxTitle"></div><div id="cxHost"></div><div id="cxMatrix" hidden></div><div id="cxFoot">${button("minus", "−")}${button("fit", "⊙")}${button("plus", "＋")}${button("full", "⛶")}${button("export", "↓ " + t("Exporter", "Export"))}</div><div id="cxLegend"></div><div id="cxPanel" hidden></div></div></div><dialog id="cxDialog"></dialog><input hidden type="file" id="cxVec" accept=".json">`;
     window.CXInstall?.refresh();
@@ -152,6 +155,14 @@ window.CXStudio = function (B) {
       plus: "Zoom +",
     }))
       root.querySelector("[data-a=" + a + "]").setAttribute("aria-label", name);
+    root.querySelector(".cxMenu").setAttribute("aria-controls","cxNav");
+    root.querySelector(".cxMenu").setAttribute("aria-expanded","false");
+    root.onkeydown=ev=>{
+      if(ev.key==="Escape"&&root.classList.contains("open")){
+        root.classList.remove("open");
+        const menu=root.querySelector(".cxMenu");menu.setAttribute("aria-expanded","false");menu.focus();
+      }
+    };
     scene = CXScene($("cxHost"), (n) => {
       if (!ready) return;
       if (!n) return panelOff();
@@ -205,12 +216,18 @@ window.CXStudio = function (B) {
       ),
     );
   }
-  async function save(fn) {
-    const next = structuredClone(state());
-    fn(next);
-    await B.commit(next);
+  let writes=Promise.resolve();
+  function save(fn) {
+    const run=writes.then(async()=>{
+      const next=structuredClone(state());
+      fn(next);
+      await B.commit(next);
+    });
+    writes=run.catch(()=>{});
+    return run;
   }
   async function reload() {
+    relation="";
     const g = ++generation;
     worker?.terminate();
     ready = false;
@@ -406,7 +423,7 @@ window.CXStudio = function (B) {
             if (map.has(b)) edges.push({ a: map.get(i), b: map.get(b) });
       } else
         for (const e of links)
-          if (map.has(e.a) && map.has(e.b))
+          if ((view!==0 && view<8 || match(e)) && map.has(e.a) && map.has(e.b))
             edges.push({ a: map.get(e.a), b: map.get(e.b), e });
       const groups = new Map();
       const fresh = new Set(project().zSync?.added || []);
@@ -438,7 +455,10 @@ window.CXStudio = function (B) {
       const years = [...new Set(ids.map((i) => rows[i].y))].sort(
         (a, b) => a - b,
       );
-      if (view === 3 || view === 4) {
+      if(view>=8){
+        CXAtlas.layout(view,points,edges,rows,focus);
+        legend=esc(CXAtlas.labels(t)[view-8][1]);
+      }else if (view === 3 || view === 4) {
         const lines = new Map();
         points.forEach((n) => {
           const y = rows[n.i].y;
@@ -526,6 +546,7 @@ window.CXStudio = function (B) {
                   ),
                 );
     }
+    if((view===0||view>=8)&&relation)legend=button("clearRelation",esc(criteria()[relation])+" ×")+" "+legend;
     $("cxHost").hidden = view === 6;
     $("cxMatrix").hidden = view !== 6;
     if (view === 6) matrix(ids, edges);
@@ -540,7 +561,7 @@ window.CXStudio = function (B) {
     B.syncStatus?.();
     const filtered = scoped || Object.keys(filter).length;
     $("cxTitle").innerHTML =
-      `<div><small>${demo ? t("DÉMO · SENSEATLAS", "DEMO · SENSEATLAS") : filtered ? t("SÉLECTION", "SELECTION") : t("BIBLIOTHÈQUE GLOBALE", "GLOBAL LIBRARY")}</small><h2>${names()[view]} ${esc(title)}</h2><span>${points.length} ${view === 5 ? names()[5] : view === 7 ? names()[7] : !filter.articles && papers.some((n) => !onlyArticle(n)) ? (points.length === 1 ? t("référence", "reference") : t("références", "references")) : points.length === 1 ? t("article", "paper") : t("articles", "papers")} · ${edges.length} ${edges.length === 1 ? t("lien", "link") : t("liens", "links")}</span></div><div>${filtered ? button("all", t("Tout voir", "Show all")) : ""}${button("filters", t("Filtres", "Filters"))}${view === 7 ? button("folders", t("Sélection", "Select")) : ""}</div>`;
+      `<div><small>${demo ? t("DÉMO · SENSEATLAS", "DEMO · SENSEATLAS") : filtered ? t("SÉLECTION", "SELECTION") : t("BIBLIOTHÈQUE GLOBALE", "GLOBAL LIBRARY")}</small><h2>${names()[view]} ${esc(title)}</h2><span>${points.length} ${view === 5 ? names()[5] : view === 7 ? names()[7] : papers.some(n=>n.source==="TXT") ? t("éléments","items") : !filter.articles && papers.some((n) => !onlyArticle(n)) ? (points.length === 1 ? t("référence", "reference") : t("références", "references")) : points.length === 1 ? t("article", "paper") : t("articles", "papers")} · ${edges.length} ${edges.length === 1 ? t("lien", "link") : t("liens", "links")}</span></div><div>${button(demo?"start":"gallery",demo?t("＋ Créer","＋ Create"):t("Cartes","Maps"))}${filtered ? button("all", t("Tout voir", "Show all")) : ""}${button("filters", t("Filtres", "Filters"))}${view === 7 ? button("folders", t("Sélection", "Select")) : ""}</div>`;
     if (!points.length)
       $("cxTitle").firstChild.append(
         t(" · Aucune donnée disponible", " · No data available"),
@@ -613,13 +634,13 @@ window.CXStudio = function (B) {
     const inside = new Set(visible);
     const near = r.links
       .map((k) => links[k])
-      .filter((e) => inside.has(other(e, i)))
+      .filter((e) => inside.has(other(e, i)) && (view!==0 && view<8 || match(e)))
       .sort((a, b) => b.w - a.w);
     panel(
       `<small>${esc(term(r.cluster))}</small><h2>${esc(n.title)}</h2><p>${esc(n.reference)}</p>${r.d ? `<a href="https://doi.org/${esc(r.d)}" target="_blank" rel="noreferrer">DOI ↗</a>` : ""}
  <p>${r.co.length} ${t("citations locales", "local citations")} · ${r.refs.length} ${t("références connues", "known references")}</p>
  ${r.refs.length ? `<details><summary>${t("Bibliographie", "References")} · ${esc(n.bibliography?.source || (demo ? "Crossref" : t("Projet", "Project")))}</summary>${join(r.refs.map((d) => (/^10\.\d+\//.test(d) ? `<p><a target="_blank" rel="noreferrer" href="https://doi.org/${esc(d)}">${esc(d)} ↗</a></p>` : esc(d))))}</details>` : ""}
- ${button("view", names()[1], 1)}${button("view", names()[4], 4)}${button("sheet", t("Fiche de lecture", "Reading sheet"), i, "cxHot")}${button("researchPaper","＋ PaperDNA",i)}${button("connectPaper","↗ Obsidian",i)}${button("discover", t("Rechercher", "Discover"), i)}${demo ? "" : button("addspace", "＋ " + t("Manuscrit", "Manuscript"), i) + button("editor", t("Modifier", "Edit"), i)}
+ ${button("view", names()[8], 8)}${button("view", names()[1], 1)}${button("view", names()[4], 4)}${button("sheet", t("Fiche de lecture", "Reading sheet"), i, "cxHot")}${button("researchPaper","＋ PaperDNA",i)}${button("connectPaper","↗ Obsidian",i)}${button("discover", t("Rechercher", "Discover"), i)}${demo ? "" : button("addspace", "＋ " + t("Manuscrit", "Manuscript"), i) + button("editor", t("Modifier", "Edit"), i)}
  <h3>${t("Relations", "Connections")} · ${near.length}</h3>${near.length ? "" : "<p>" + t("Aucun lien dans la sélection. Un résumé, des mots-clés ou un DOI peuvent enrichir la comparaison.", "No connection in this selection. An abstract, keywords or a DOI can improve matching.") + "</p>"}` +
         join(
           near.slice(0, 100).map((e) => {
@@ -1234,7 +1255,7 @@ window.CXStudio = function (B) {
   }
   function more() {
     dialog(
-      "Cognexus 6.2",
+      "Cognexus 10.0 β",
       button("install", t("Installer Cognexus", "Install Cognexus")) +
         button("zot", "Zotero") +
         button(
@@ -1257,12 +1278,63 @@ window.CXStudio = function (B) {
     );
     window.CXInstall?.refresh();
   }
+  const mapField=()=>demo?"sampleMaps10":"maps10";
+  const savedMaps=()=>project()[mapField()]||[];
+  function gallery(){
+    const ids=visible.slice(galleryPage*600,galleryPage*600+600);
+    const index=new Map(ids.map((id,i)=>[id,i]));
+    const lines=links.filter(e=>match(e)&&index.has(e.a)&&index.has(e.b)).map(e=>({a:index.get(e.a),b:index.get(e.b)}));
+    const cards=CXAtlas.labels(t).map(([name,hint],j)=>{
+      const p=ids.map(i=>({i,label:short(i),r:9+Math.min(16,3*Math.sqrt(rows[i].links.length)),color:color(rows[i].cluster)}));
+      CXAtlas.layout(j+8,p,lines,rows,focus);
+      return button("view",CXAtlas.preview(p,lines)+"<strong>"+esc(name)+"</strong><small>"+esc(hint)+"</small>",8+j,"cxChoice");
+    });
+    const types=Object.entries(criteria()).filter(([k])=>links.some(e=>e.features[k]));
+    dialog(t("Comparer les cartes","Compare maps"),`
+      <label>${t("Liens du réseau à afficher","Network links to display")}
+      <select id="cxRelation"><option value="">${t("Tous les liens","All links")}</option>${types.map(([k,label])=>'<option value="'+k+'" '+(relation===k?"selected":"")+'>'+esc(label)+'</option>').join("")}</select></label>
+      <p>${ids.length} / ${visible.length} · ${lines.length} ${t("liens","links")} · ${t("Couleurs par communauté du réseau complet","Colours by full network community")}</p>
+      ${visible.length>600?button("pageMaps","‹",Math.max(0,galleryPage-1))+t(" Aperçu par lots de 600 "," Preview by batches of 600 ")+button("pageMaps","›",Math.min(Math.ceil(visible.length/600)-1,galleryPage+1)):""}
+      ${button("view","✧ "+names()[0],0,"cxHot")} ${button("start","＋ "+t("Créer","Create"))} ${button("share",t("Partager l’outil","Share app"))}
+      ${button("keepView",t("Mémoriser la vue active","Save active view"))}
+      ${savedMaps().map((m,k)=>'<div>'+button("recallView",esc(m.name)+" · "+m.ids.length,k)+button("forgetView","×",k)+'</div>').join("")}
+      <div class="cxChoices">${cards.join("")}</div>`);
+    $("cxRelation").onchange=e=>{relation=e.target.value;if(view!==0&&view<8)view=0;draw();gallery()};
+  }
+  function startMap(){
+    pending=[];
+    dialog(t("Créer une carte","Create a map"),`
+    <p>${t("Collez un titre ou une idée par ligne. Ajoutez si besoin des mots-clés, un auteur et une année séparés par des barres verticales.","Paste one title or idea per line. Optionally add tags, an author and a year separated by vertical bars.")}</p>
+    <p>${t("Essayer un exemple","Try an example")} · ${button("example",t("Arts","Arts"),0)}${button("example",t("Jardin","Garden"),1)}${button("example",t("Ville","City"),2)}</p>
+    <textarea id="cxPaste" rows="6" aria-label="Texte / Text" placeholder="${t("Jazz | musique, improvisation&#10;Théâtre | improvisation&#10;Opéra | musique, théâtre","Jazz | music, improvisation&#10;Theatre | improvisation&#10;Opera | music, theatre")}"></textarea>
+    ${button("checkPaste",t("Prévisualiser","Preview"),"","cxHot")}
+    <p>TXT · CSV · TSV · BibTeX · RIS</p><input id="cxLocal" type="file" accept=".txt,.csv,.tsv,.bib,.bibtex,.ris">
+    <p>${t("Ajout local à votre projet. La démo disparaît au premier ajout. Aucun compte requis.","Added to your local project. The demo disappears after the first addition. No account required.")}</p>
+    <div id="cxPending" role="status"></div>`);
+    $("cxPaste").oninput=()=>{pending=[];$("cxPending").replaceChildren()};
+    $("cxLocal").onchange=async e=>{
+      const file=e.target.files[0];if(!file)return;
+      const target=$("cxPending");
+      try{if(file.size>10000000)throw Error("10 MB max");
+        const data=await file.text();if(target===$("cxPending"))checkPaste(data,file.name.split(".").pop().toLowerCase());
+      }catch(err){target.textContent=err.message}
+    };
+  }
+  function checkPaste(text,ext){
+    const records=CXAtlas.parse(text,ext);
+    const key=n=>n.doi?"doi:"+norm(n.doi):JSON.stringify([norm(n.title),n.zYear||"",n.zAuthors||[],n.tags||[],n.summary||""]);
+    const seen=new Set(state().nodes.map(key));
+    pending=records.filter(n=>{const k=key(n);if(seen.has(k))return false;seen.add(k);return true});
+    $("cxPending").innerHTML="<p>"+pending.length+" / "+records.length+" · "+t("nouveaux éléments","new items")+"</p>"+pending.slice(0,5).map(n=>"<p>"+esc(n.title)+"</p>").join("")+(pending.length?button("appendMap",t("Ajouter au projet","Add to project"),"","cxHot"):t("Vérifiez les doublons ou la colonne titre.","Check for duplicates or a missing title column."));
+  }
+
   async function action(a, v) {
     const i = Number(v);
     root.classList.toggle(
       "open",
       a === "menu" && !root.classList.contains("open"),
     );
+    root.querySelector(".cxMenu").setAttribute("aria-expanded",String(root.classList.contains("open")));
     if (a === "menu") return;
     if (a === "install") {
       close();
@@ -1274,6 +1346,48 @@ window.CXStudio = function (B) {
     )
       return;
     switch (a) {
+      case "keepView":{
+        const name=prompt(t("Nom de la vue","View name"),names()[view])?.trim();
+        if(!name)return;
+        const m={name,view,relation,focus:papers[focus]?.id,ids:visible.map(i=>papers[i].id)};
+        await save(s=>(s.project[mapField()]??=[]).push(m));return gallery();
+      }
+      case "recallView":{
+        const m=savedMaps()[i];
+        view=names()[m.view]?m.view:0;relation=Object.hasOwn(criteria(),m.relation)?m.relation:"";
+        focus=papers.findIndex(p=>p.id===m.focus);
+        filter={reviewIds:new Set(m.ids)};scoped=false;close();draw();return;
+      }
+      case "forgetView":
+        if(confirm(t("Oublier cette vue ?","Forget view?"))){await save(s=>s.project[mapField()].splice(i,1));gallery()}return;
+      case "gallery":galleryPage=0;panelOff();return gallery();
+      case "pageMaps":galleryPage=i;return gallery();
+      case "clearRelation":relation="";return draw();
+      case "start":return startMap();
+      case "example":{
+        const examples=[
+          t("Jazz | scène, improvisation; musique/Opéra | scène, musique, voix/Théâtre | scène, improvisation/Chorale | voix, musique/Danse | scène, mouvement/Cinéma | mouvement, image/Photographie | image","Jazz | stage, improvisation, music/Opera | stage, music, voice/Theatre | stage, improvisation/Choir | voice, music/Dance | stage, motion/Cinema | motion, image/Photography | image"),
+          t("Potager | compost, eau/Composteur | compost, déchets/Paillage | sol, eau/Mare | eau, biodiversité/Haie | oiseaux, biodiversité/Nichoir | oiseaux/Sol vivant | sol, compost","Vegetables | compost, water/Composter | compost, waste/Mulch | soil, water/Pond | water, biodiversity/Hedge | birds, biodiversity/Nest box | birds/Living soil | soil, compost"),
+          t("Gare | train, bus/Centre | bus, vélo/Parc | vélo, marche/Université | train, vélo/Quai | marche, bateau/Port | bateau, train","Station | train, bus/Centre | bus, bicycle/Park | bicycle, walking/University | train, bicycle/Quay | walking, boat/Port | boat, train")
+        ];
+        $("cxPaste").value=examples[i].split("/").join("\n");return checkPaste($("cxPaste").value,"txt");
+      }
+      case "checkPaste":return checkPaste($("cxPaste").value,"txt");
+      case "appendMap":
+        if(!pending.length)return;
+        await save(s=>{for(const n of pending)s.nodes.push({...n,id:"article_"+crypto.randomUUID()})});
+        pending=[];close();filter={};scoped=false;relation="";view=0;return reload();
+      case "share":{
+        const url=location.protocol==="https:"&&location.hostname.endsWith(".github.io")
+          ?new URL("./",location.href).href:"https://github.com/lucper01/Cognexus/tree/cognexus-10-beta";
+        if(navigator.share)try{await navigator.share({title:"Cognexus",url});return}catch(err){if(err.name==="AbortError")return}
+        dialog(t("Partager Cognexus","Share Cognexus"),'<p>'+t("Seule l’adresse de l’application est partagée. Votre projet reste local.","Only the app address is shared. Your project stays local.")+'</p><input readonly id="cxAddress" value="'+esc(url)+'">'+button("copyURL",t("Copier","Copy")));return;
+      }
+      case "copyURL":$("cxAddress").select();if(navigator.clipboard){await navigator.clipboard.writeText($("cxAddress").value);$("cxAddress").after(" ✓")}return;
+      case "lab":
+        close();panelOff();
+        return CXLab.open({root,t,esc,state,save,papers,rows,visible,demo,importHit,detail,action,criteria,links,write(m){hits=[m];return action("writeZ","0")}});
+
       case "connections":
       case "connectPaper":
         close();
@@ -1319,6 +1433,7 @@ window.CXStudio = function (B) {
         draw();
         break;
       case "all":
+        relation="";
         close();
         panelOff();
         filter = {};
@@ -1678,6 +1793,7 @@ window.CXStudio = function (B) {
   };
   shell();
   reload();
+  CXLab.watch({state,save,root,t});
   return {
     reload,
     select(id) {
