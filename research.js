@@ -201,11 +201,15 @@ window.CXResearch = function({root,t,esc:e,norm,papers,rows,visible,demo,state,s
         review.log.filter(x=>x.id===k).map(x=>[x.time,stages[x.from],stages[x.to],x.reason].join(" · ")).join("\n")];
     })];
   }
+  function comparisonTable(){
+    const columns=[2,3,4,5,6,8,9,10,11];
+    return card(t("Matrice comparative","Comparison matrix"),'<div style="overflow:auto"><table><thead><tr><th>'+t("Référence","Reference")+'</th>'+columns.map(j=>'<th>'+e(fields[j])+'</th>').join("")+'</tr></thead><tbody>'+ids().map(k=>'<tr><th>'+btn("edit",title(k),k)+'</th>'+columns.map(j=>'<td style="min-width:150px;padding:8px;vertical-align:top;white-space:pre-wrap">'+e(note(k)["f"+j]||"—")+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>',true);
+  }
   function summary(){
     return `<article class="rsSummary"><h2>${e(review.name)}</h2>${select("Scope",[t("Corpus complet","Full corpus"),t("Inclusions uniquement","Included only")],0)}
       ${all(["xlsx","docx","csv"],fmt=>btn("export","↓ "+fmt.toUpperCase(),fmt,"cxHot"))}
       ${btn("print",t("Imprimer le flux","Print flow"))}<div class="rsPrint">${diagram()}</div>
-      ${all(ids(),k=>`<h3>${btn("edit",title(k),k)}</h3><small>${stages[note(k).step]}</small><p>${e(note(k).f9||"")}</p>`)}</article>`;
+      ${comparisonTable()}${all(ids(),k=>`<h3>${btn("edit",title(k),k)}</h3><small>${stages[note(k).step]}</small><p>${e(note(k).f9||"")}</p>`)}</article>`;
   }
   function assistant(){
     return card(t("Assistance IA facultative","Optional AI assistance"),
