@@ -1,7 +1,7 @@
 name: Cognexus Atlas verification
 on:
   push:
-    branches: [feature/cognexus-10]
+    branches: [cognexus-10-beta]
 permissions:
   contents: read
 jobs:
