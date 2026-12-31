@@ -64,6 +64,10 @@ window.CXStudio = function (B) {
     t("Auteurs", "Authors"),
     t("Matrice", "Heatmap"),
     t("Dossiers", "Collections"),
+    t("Orbites", "Orbits"),
+    t("Constellations", "Constellations"),
+    t("Archipel", "Archipelago"),
+    t("Grille", "Grid"),
   ];
   const criteria = () => ({
     cite: t("Citation directe", "Direct citation"),
@@ -139,7 +143,7 @@ window.CXStudio = function (B) {
     root.className = prefs.dark ? "" : "light";
     root.innerHTML = `<div id="cxHead">${button("menu", "☰", "", "cxMenu")}<strong><svg width="32" height="32" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(-38 16 16)"/><ellipse cx="16" cy="16" rx="15" ry="7" transform="rotate(38 16 16)"/></g><circle cx="16" cy="16" r="3" fill="currentColor"/></svg>Cognexus <small>6.2</small></strong><input id="cxFind" type="search" placeholder="${t("Rechercher un article, un auteur, un DOI…", "Search papers, authors, DOI…")}">${button("install", "↓ " + t("Installer", "Install"), "", "cxInstall")}${button("zot", "＋ Zotero", "", "cxHot")}${button("more", "•••")}</div>
  <div id="cxBody"><div id="cxNav">${button("connections","<b>↔</b>"+t("Connexions","Connections"))}<small>${t("SYNTHÈSE", "SYNTHESIS")}</small>${button("research", "<b>◈</b>EvidenceFlow", 0, "cxResearch")}${button("research","<b>⊞</b>PaperDNA",1)}${button("research","<b>◇</b>DebateMap",2)}${button("research","<b>✓</b>RepliCheck",3)}${button("research","<b>⌘</b>TheoryTree",4)}
- <small>${t("EXPLORER", "EXPLORE")}</small>${join(names().map((s, i) => button("view", `<b>${["✧", "◎", "⠿", "↦", "⤷", "♧", "▦", "▱"][i]}</b>${s}`, i)))}
+ <small>${t("EXPLORER", "EXPLORE")}</small>${join(names().map((s, i) => button("view", `<b>${["✧", "◎", "⠿", "↦", "⤷", "♧", "▦", "▱", "◉", "✳", "◇", "▥"][i]}</b>${s}`, i)))}
  <small>${t("RECHERCHE", "RESEARCH")}</small>${button("discover", "✴　" + t("Découvrir", "Discover"))}${button("stats", "▥　" + t("Indicateurs", "Analytics"))}${button("spaces", "▤　" + t("Manuscrits", "Manuscripts"))}${button("settings", "☷　" + t("Réglages", "Settings"))}</div>
  <div id="cxMain"><div id="cxTitle"></div><div id="cxHost"></div><div id="cxMatrix" hidden></div><div id="cxFoot">${button("minus", "−")}${button("fit", "⊙")}${button("plus", "＋")}${button("full", "⛶")}${button("export", "↓ " + t("Exporter", "Export"))}</div><div id="cxLegend"></div><div id="cxPanel" hidden></div></div></div><dialog id="cxDialog"></dialog><input hidden type="file" id="cxVec" accept=".json">`;
     window.CXInstall?.refresh();
@@ -458,6 +462,32 @@ window.CXStudio = function (B) {
             "A → B signifie « A cite B » · 3 niveaux",
             "A → B means A cites B · 3 hops",
           );
+      } else if (view >= 8) {
+        const ordered=[...groups.values()].sort((a,b)=>b.length-a.length);
+        if(view===8){
+          const sorted=points.slice().sort((a,b)=>degree(b.i)-degree(a.i)||a.i-b.i);
+          let cursor=0,ring=0;
+          while(cursor<sorted.length){
+            const radius=ring*115, count=Math.min(sorted.length-cursor,ring===0?1:Math.max(6,Math.floor(2*Math.PI*radius/85)));
+            for(let j=0;j<count;j++){const n=sorted[cursor++],angle=j*2*Math.PI/count;n.x=radius*Math.cos(angle);n.y=radius*Math.sin(angle);}
+            ring++;
+          }
+          legend=t("Centre : références les plus connectées","Center: most connected references");
+        }else if(view===11){
+          const cols=Math.max(1,Math.ceil(Math.sqrt(points.length)));
+          points.forEach((n,j)=>{n.x=(j%cols)*115;n.y=Math.floor(j/cols)*95;});
+          legend=t("Grille de références","Reference grid");
+        }else{
+          let offset=0;
+          ordered.forEach((arr,k)=>{
+            const radius=95*Math.sqrt(arr.length);
+            const x=offset+radius,y=view===9?0:(k%2)*180;
+            arr.sort((a,b)=>degree(points[b].i)-degree(points[a].i));
+            arr.forEach((a,j)=>spiral(points[a],j,x,y,view===9?65:85));
+            offset+=radius*2+140;
+          });
+          legend=view===9?t("Constellations par communauté","Community constellations"):t("Îlots espacés par communauté","Separated community islands");
+        }
       } else if (view === 1) {
         points.forEach((n, j) => spiral(n, j, 0, 0, 66));
         if (points.length) points[0].r = 27;
