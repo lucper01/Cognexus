@@ -1,0 +1,27 @@
+#cxDialog:has(.cxChoices){width:min(1060px,96vw)}
+#cx .cxChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-top:18px}
+#cx .cxChoice{display:flex;flex-direction:column;align-items:start;gap:6px;white-space:normal;text-align:left;background:var(--card);padding:12px}
+#cx .cxChoice:hover,#cx .cxChoice:focus-visible{border-color:var(--accent)}
+#cx .cxChoice svg{width:100%;border-radius:11px;background:radial-gradient(ellipse at center,#1d2849,#080d1e)}
+#cx .cxChoice strong{font-size:16px}
+#cx .cxChoice small{font-size:13px;letter-spacing:normal;color:var(--muted)}
+#cx #cxLocal,#cx #cxPaste,#cx #cxAddress,#cx #cxRelation{display:block;width:100%;margin:12px 0}
+#cxNav button[data-a=gallery]{color:var(--accent)}
+@media(max-width:600px){#cx .cxChoices{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#cx .cxChoice{padding:7px}#cx .cxChoice strong{font-size:14px}#cx #cxDialog{padding:14px}#cxTitle>div:last-child{display:flex;flex-wrap:wrap;justify-content:end;gap:3px}}
+#cxLab{position:fixed;inset:0;margin:auto;background:var(--panel);color:var(--text);width:min(1140px,96vw);max-height:92dvh;border:1px solid var(--line);border-radius:20px;padding:clamp(12px,2vw,26px);overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
+#cxLab::backdrop{background:#020618c9}
+#cxLab header,#cxLab nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+#cxLab header{justify-content:space-between;color:var(--accent)}
+#cxLab article{background:var(--card);border-radius:14px;padding:17px;margin:12px 0}
+#cxLab button{margin:3px;white-space:normal;max-width:100%;overflow-wrap:anywhere;min-height:40px}
+#cxLab .labGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:14px}
+#cxLab .labGrid>*{min-width:0}
+#cxLab svg{display:block;width:100%;max-width:760px;margin:14px auto}
+#cxLab input,#cxLab select,#cxLab textarea{display:block;width:100%;margin:8px 0 14px;min-width:0}
+#cxLab a,#cxLab small{display:block;color:var(--accent)}
+#cxLab .labTable{overflow:auto;max-height:55vh}
+#cxLab th,#cxLab td{min-width:190px;text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}
+#cxLab th{background:var(--card);position:sticky;left:0;min-width:120px}
+#cxLab thead th{top:0;left:auto;z-index:2}
+#cxLab #labStatus{color:var(--accent)}
+@media(max-width:600px){#cxLab nav{display:grid;grid-template-columns:1fr 1fr}#cxLab nav button{margin:0;padding:6px;font-size:13px}}

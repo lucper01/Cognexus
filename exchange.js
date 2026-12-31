@@ -12,7 +12,7 @@ window.CXExchange = (() => {
       records.push({type:"article",title:title.trim(),zAuthors,zYear,journal,doi,
         summary:row.abstract || row["abstract note"] || row.résumé || "",
         reference:[zAuthors.join(", "),zYear,journal,doi].filter(Boolean).join(" · "),
-        notes:"",tags:[],status:"to-check",source:ext.toUpperCase()});
+        notes:"",tags:(row.tags||row.keywords||row["mots-clés"]||"").split(/[;,]/).map(s=>s.trim()).filter(Boolean),status:"to-check",source:ext.toUpperCase()});
     }
     if (ext.startsWith("bib")) {
       for (const entry of text.split(/^\s*@\w+\s*[{(]/m).slice(1)) {

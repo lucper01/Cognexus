@@ -1,4 +1,4 @@
-const CACHE = "cognexus-pwa-623";
+const CACHE = "cognexus-pwa-1000b1";
 const CDN =
   "https://cdn.jsdelivr.net/npm/cytoscape@3.30.4/dist/cytoscape.min.js";
 const assets = [
@@ -16,6 +16,7 @@ const assets = [
   "./vault.js",
   "./connections.css",
   "./connections.js",
+  "./atlas.js", "./atlas.css", "./lab.js",
   "./studio.js",
   "./studio.css",
   "./sample.js",
